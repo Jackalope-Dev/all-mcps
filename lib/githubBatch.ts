@@ -199,6 +199,57 @@ async function fetchChunk(
   return chunk.map(() => ({ kind: 'error' }) as const);
 }
 
+/** Repos per canonical-name query; one field each, so far cheaper than REPO_FIELDS. */
+const CANONICAL_BATCH_SIZE = 50;
+
+/**
+ * Current `owner/repo` for each of `slugs` (lowercase `owner/repo` in, as
+ * GitHub spells it now out). GraphQL follows renames and transfers, so an old
+ * name resolves to the repo it moved to. Repos GitHub did not answer for are
+ * left out. Never throws.
+ */
+export async function fetchCanonicalRepoSlugs(
+  slugs: string[],
+  token: string,
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const safe = [
+    ...new Set(slugs.map((s) => batchableRepoSlug(`github:${s}`))),
+  ].filter((s): s is string => s !== null);
+  for (let i = 0; i < safe.length; i += CANONICAL_BATCH_SIZE) {
+    const chunk = safe.slice(i, i + CANONICAL_BATCH_SIZE);
+    const query = `query {\n${chunk
+      .map((slug, j) => {
+        const [owner, name] = slug.split('/');
+        return `r${j}: repository(owner: "${owner}", name: "${name}") { nameWithOwner }`;
+      })
+      .join('\n')}\n}`;
+    try {
+      const res = await fetch('https://api.github.com/graphql', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'User-Agent': 'AllMCPs-Dedupe',
+        },
+        body: JSON.stringify({ query }),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!res.ok) continue;
+      const body = (await res.json()) as {
+        data?: Record<string, { nameWithOwner?: string } | null> | null;
+      };
+      chunk.forEach((slug, j) => {
+        const current = body.data?.[`r${j}`]?.nameWithOwner;
+        if (current) out.set(slug, current);
+      });
+    } catch {
+      // Unresolved repos keep their stored URL: same result as before.
+    }
+  }
+  return out;
+}
+
 /**
  * One repo over REST, for when no token is configured (GraphQL needs one).
  * Two calls instead of a fiftieth of one, so only a fallback. The README's

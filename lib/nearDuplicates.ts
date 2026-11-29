@@ -101,6 +101,27 @@ export function sameRepo(a: string, b: string): boolean {
   );
 }
 
+/**
+ * `url` with its GitHub owner/repo swapped for the repo's current name, when
+ * `canonical` (lowercase `owner/repo` → current `owner/repo`) knows it. Keeps
+ * the rest of the path, so a monorepo subdirectory stays distinct. GitHub
+ * redirects renamed and transferred repos, so `wyre-technology/x` and
+ * `WYRE-AI/x` are one repo; comparing the strings alone sent such pairs to a
+ * human as "different repos".
+ */
+export function withCanonicalRepo(
+  url: string,
+  canonical: ReadonlyMap<string, string>,
+): string {
+  const m =
+    /^(https?:\/\/(?:www\.)?github\.com\/)([\w.-]+)\/([\w.-]+)(.*)$/i.exec(url);
+  if (!m) return url;
+  const repo = m[3].replace(/\.git$/i, '');
+  const current = canonical.get(`${m[2]}/${repo}`.toLowerCase());
+  if (!current) return url;
+  return `${m[1]}${current}${m[4]}`;
+}
+
 function ms(value: Date | number | null): number {
   if (value == null) return 0;
   return value instanceof Date ? value.getTime() : Number(value) || 0;

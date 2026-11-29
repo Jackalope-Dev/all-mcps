@@ -3,6 +3,7 @@ import {
   type DedupeRow,
   findDuplicateClusters,
   sameRepo,
+  withCanonicalRepo,
 } from './nearDuplicates';
 
 const NOW = new Date('2026-10-14T00:00:00Z');
@@ -232,5 +233,56 @@ describe('findDuplicateClusters', () => {
       NOW,
     );
     expect(c2.keeper.id).toBe('old');
+  });
+});
+
+describe('withCanonicalRepo', () => {
+  const canonical = new Map([['acme-labs/widget-mcp', 'Acme-AI/widget-mcp']]);
+
+  it('swaps a moved repo for its current name and keeps the subpath', () => {
+    expect(
+      withCanonicalRepo('https://github.com/acme-labs/widget-mcp', canonical),
+    ).toBe('https://github.com/Acme-AI/widget-mcp');
+    expect(
+      withCanonicalRepo(
+        'https://github.com/Acme-Labs/widget-mcp.git/tree/main/src/a',
+        canonical,
+      ),
+    ).toBe('https://github.com/Acme-AI/widget-mcp/tree/main/src/a');
+  });
+
+  it('leaves unknown repos and non-GitHub URLs alone', () => {
+    expect(withCanonicalRepo('https://github.com/acme/other', canonical)).toBe(
+      'https://github.com/acme/other',
+    );
+    expect(withCanonicalRepo('https://widget.example', canonical)).toBe(
+      'https://widget.example',
+    );
+  });
+
+  it('turns a renamed-repo pair from review into auto', () => {
+    const rows = [
+      row({
+        id: 'widget',
+        name: 'Widget',
+        url: 'https://github.com/Acme-AI/widget-mcp',
+        websiteUrl: 'https://brainscanner.dev',
+        aiEnrichedAt: new Date('2026-02-01'),
+      }),
+      row({
+        id: 'widget-2',
+        name: 'Widget',
+        url: 'https://github.com/acme-labs/widget-mcp',
+        websiteUrl: 'https://brainscanner.dev',
+      }),
+    ];
+    expect(findDuplicateClusters(rows, NOW)[0].tier).toBe('review');
+    const resolved = rows.map((r) => ({
+      ...r,
+      url: withCanonicalRepo(r.url, canonical),
+    }));
+    const [cluster] = findDuplicateClusters(resolved, NOW);
+    expect(cluster.tier).toBe('auto');
+    expect(cluster.keeper.id).toBe('widget');
   });
 });

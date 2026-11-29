@@ -9,11 +9,15 @@ import {
   recordDecision,
 } from '../../../../lib/autoDecision';
 import { isCronAuthorized } from '../../../../lib/cronAuth';
+import { getGithubToken } from '../../../../lib/githubAuth';
+import { fetchCanonicalRepoSlugs } from '../../../../lib/githubBatch';
 import { refreshListingPages } from '../../../../lib/listingPageRefresh';
 import {
   type DedupeRow,
   findDuplicateClusters,
+  withCanonicalRepo,
 } from '../../../../lib/nearDuplicates';
+import { githubRepoSlug } from '../../../../lib/repoUrl';
 import {
   normalizeNameSiteKey,
   normalizeUrlKey,
@@ -110,7 +114,34 @@ export async function POST(req: Request) {
       rows.push(...chunk);
     }
 
-    const clusters = findDuplicateClusters(rows, now);
+    let clusters = findDuplicateClusters(rows, now);
+
+    // A review cluster may be one repo under its old and new name (a rename
+    // or org transfer GitHub redirects). Resolve those repos' current names
+    // and cluster again, so the pair is judged as the same repo directory.
+    const token = getGithubToken(env);
+    if (token) {
+      const slugs = new Set<string>();
+      for (const c of clusters) {
+        if (c.tier !== 'review') continue;
+        for (const m of [c.keeper, ...c.losers]) {
+          const slug = githubRepoSlug(m.url);
+          if (slug) slugs.add(slug);
+        }
+      }
+      if (slugs.size > 0) {
+        const canonical = await fetchCanonicalRepoSlugs([...slugs], token);
+        let changed = false;
+        for (const r of rows) {
+          const url = withCanonicalRepo(r.url, canonical);
+          if (url !== r.url) {
+            r.url = url;
+            changed = true;
+          }
+        }
+        if (changed) clusters = findDuplicateClusters(rows, now);
+      }
+    }
 
     const mode = (await getGateModes(db)).dedupe_retire;
     const loserIds = clusters.flatMap((c) => c.losers.map((l) => l.id));

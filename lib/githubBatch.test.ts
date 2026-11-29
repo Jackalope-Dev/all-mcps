@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   batchableRepoSlug,
   buildRepoBatchQuery,
+  fetchCanonicalRepoSlugs,
   fetchRepoSnapshots,
   parseRepoBatchResponse,
 } from './githubBatch';
@@ -122,5 +123,42 @@ describe('fetchRepoSnapshots', () => {
     expect([...out.values()]).toEqual(
       Array.from({ length: 5 }, () => ({ kind: 'error' })),
     );
+  });
+});
+
+describe('fetchCanonicalRepoSlugs', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('maps old names to the repo they moved to and skips unknown repos', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: {
+                r0: { nameWithOwner: 'Acme-AI/widget-mcp' },
+                r1: null,
+              },
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+    const out = await fetchCanonicalRepoSlugs(
+      ['acme-labs/widget-mcp', 'acme/gone', 'acme-labs/widget-mcp'],
+      't',
+    );
+    expect([...out]).toEqual([['acme-labs/widget-mcp', 'Acme-AI/widget-mcp']]);
+  });
+
+  it('returns nothing when GitHub fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 502 })),
+    );
+    expect((await fetchCanonicalRepoSlugs(['acme/x'], 't')).size).toBe(0);
   });
 });
