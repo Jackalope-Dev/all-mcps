@@ -13,7 +13,8 @@ import type { TocItem } from '../../../components/ui/TableOfContents';
 import { getAllPosts, getPostBySlug, getRelatedPosts } from '../../../lib/blog';
 import { relatedHubsForPost } from '../../../lib/blogHubLinks';
 import { extractToc, withHeadingAnchors } from '../../../lib/blogToc';
-import { truncateDescription, truncateTitle } from '../../../lib/ogHelpers';
+import { fullPageTitle, pageTitle } from '../../../lib/metaText';
+import { truncateDescription } from '../../../lib/ogHelpers';
 
 export const dynamic = 'force-static';
 export const dynamicParams = true;
@@ -38,13 +39,15 @@ export async function generateMetadata({
   const url = `https://allmcps.com/blog/${post.slug}`;
   // Frontmatter titles/excerpts are written for readability on the page and
   // card, not for the <title>/meta-description length budget, so cap them
-  // here rather than in lib/blog.ts (which feeds both). 55 chars leaves room
-  // for the root layout's auto-appended " | AllMCPs" suffix under ~65 total.
-  const metaTitle = truncateTitle(post.title, 55);
+  // here rather than in lib/blog.ts (which feeds both). An optional `seoTitle`
+  // overrides the title; either way the " | AllMCPs" suffix is dropped before
+  // the title itself gets cut, and a cut ends on a clause or word boundary.
+  const metaTitle = pageTitle(post.seoTitle ?? post.title);
+  const fullTitle = fullPageTitle(metaTitle);
   const metaDescription = truncateDescription(post.excerpt, 155);
 
   return {
-    title: metaTitle,
+    title: metaTitle.withSuffix ? metaTitle.text : { absolute: fullTitle },
     description: metaDescription,
     keywords: [
       ...post.tags,
@@ -56,7 +59,7 @@ export async function generateMetadata({
       canonical: url,
     },
     openGraph: {
-      title: `${metaTitle} | AllMCPs`,
+      title: fullTitle,
       description: metaDescription,
       url,
       type: 'article',
@@ -67,7 +70,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${metaTitle} | AllMCPs`,
+      title: fullTitle,
       description: metaDescription,
     },
   };
