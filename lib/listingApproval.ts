@@ -1,7 +1,7 @@
 import { and, count, eq, isNotNull } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { moderationDecisions, servers } from '../db/schema';
-import { notifyListingIndexed } from './indexnow';
+import { notifyListingIndexedInBackground } from './indexnow';
 import { notifyListingApproved } from './listingApprovalNotify';
 import { recordModeration } from './moderationLog';
 import { type ModerationReason, rejectionEmail } from './moderationReasons';
@@ -43,10 +43,9 @@ export async function approvePendingListing(
     submitterEmail: approved.submitterEmail,
     enrollInSequences: true,
   });
-  // IndexNow — speed up discovery of the new listing page.
-  void notifyListingIndexed(approved, ['/browse', '/sitemap.xml']).catch(
-    () => {},
-  );
+  // IndexNow — speed up discovery of the new listing page (a no-op until it
+  // is indexable; the daily cron sends it once its writeup lands).
+  notifyListingIndexedInBackground(db, approved);
   return approved;
 }
 
