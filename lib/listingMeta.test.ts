@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildListingMetaDescription } from './listingMeta';
+import { buildListingMetaDescription, buildListingTitle } from './listingMeta';
 
 const tool = { name: 't', description: '' };
 
@@ -69,9 +69,71 @@ describe('buildListingMetaDescription', () => {
     expect(desc).not.toContain('GitHub stars');
   });
 
+  it('ends a long summary on a full sentence before the facts', () => {
+    expect(
+      buildListingMetaDescription({
+        description:
+          'Fast screenshot capture tool optimized for Claude Vision API. Automatically tiles full pages into 1072x1072 chunks for optimal AI processing with configurable viewports.',
+        tools: [tool, tool, tool],
+        installKind: 'stdio',
+      }),
+    ).toBe(
+      'Fast screenshot capture tool optimized for Claude Vision API. 3 tools, runs locally.',
+    );
+  });
+
+  it('never cuts the summary mid-word with an ellipsis', () => {
+    const desc = buildListingMetaDescription({
+      description:
+        'Remote MCP tools for generating video, images, music, speech, and sound effects through ViewMax Studio hosted models with pricing discovery and async task polling for every render',
+      tools: Array.from({ length: 11 }, () => tool),
+      installKind: 'remote',
+    });
+    expect(desc).not.toContain('…');
+    expect(desc.length).toBeLessThanOrEqual(160);
+    expect(desc).toMatch(/\.$/);
+  });
+
   it('falls back to the raw description when there is no AI summary', () => {
     expect(buildListingMetaDescription({ description: 'Raw text.' })).toBe(
       'Raw text.',
     );
+  });
+});
+
+describe('buildListingTitle', () => {
+  it('leads with the Claude and Cursor intent when it fits', () => {
+    expect(buildListingTitle('ViewMax MCP')).toBe(
+      'ViewMax MCP Server for Claude & Cursor',
+    );
+    expect(buildListingTitle('Supabase')).toBe(
+      'Supabase MCP Server for Claude & Cursor',
+    );
+  });
+
+  it('does not double up "Server"', () => {
+    expect(buildListingTitle('GitHub MCP Server')).toBe(
+      'GitHub MCP Server for Claude & Cursor',
+    );
+  });
+
+  it('falls back to shorter patterns for long names', () => {
+    expect(buildListingTitle('Cloudflare Workers MCP')).toBe(
+      'Cloudflare Workers MCP Server for Claude',
+    );
+    expect(buildListingTitle('maxaeo/maxaeo-ai-visibility-mcp')).toBe(
+      'maxaeo/maxaeo-ai-visibility-mcp: Config & Tools',
+    );
+    expect(buildListingTitle('just-every/mcp-screenshot-website-fast')).toBe(
+      'just-every/mcp-screenshot-website-fast Server',
+    );
+  });
+
+  it('stays within the 48-char budget', () => {
+    const title = buildListingTitle(
+      'An Extremely Long Listing Name That Goes On Well Past Any Budget',
+    );
+    expect(title.length).toBeLessThanOrEqual(48);
+    expect(title).not.toContain('…');
   });
 });

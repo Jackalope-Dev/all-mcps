@@ -63,6 +63,7 @@ Front matter (LopeBase's "markdown" format, read by [`lib/blog.ts`](./lib/blog.t
 ```yaml
 ---
 title: "Post title"
+seoTitle: "Shorter title" # optional: replaces `title` in <title> (cut to ~65 chars if longer)
 description: "One sentence: listing cards, meta description, RSS."
 date: 2026-11-05 # publish day; future dates stay hidden until then
 updated: 2026-11-20 # optional: last real edit, drives dateModified + sitemap lastmod

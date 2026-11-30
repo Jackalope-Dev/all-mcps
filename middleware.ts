@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { hasAgentMarkdown } from './lib/agentMarkdownRoutes';
 import { BLOG_REDIRECTS } from './lib/blogRedirects';
+import { LEGACY_REDIRECTS } from './lib/legacyRedirects';
 
 export function middleware(req: NextRequest) {
   const { pathname, searchParams } = req.nextUrl;
@@ -28,9 +29,9 @@ export function middleware(req: NextRequest) {
     return NextResponse.redirect(url, 301);
   }
 
-  const blogTarget = BLOG_REDIRECTS[pathname];
-  if (blogTarget) {
-    return NextResponse.redirect(new URL(blogTarget, req.url), 301);
+  const legacyTarget = BLOG_REDIRECTS[pathname] ?? LEGACY_REDIRECTS[pathname];
+  if (legacyTarget) {
+    return NextResponse.redirect(new URL(legacyTarget, req.url), 301);
   }
 
   // `/?category=`/`/?q=` are filtered/search views that live on /browse — this

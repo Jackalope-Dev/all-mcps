@@ -22,6 +22,8 @@ type BlogFaq = {
 export type BlogPost = {
   slug: string;
   title: string;
+  /** Optional `seoTitle` front matter: the <title> when `title` runs long. */
+  seoTitle?: string;
   /** YYYY-MM-DD the post went live. */
   date: string;
   /** YYYY-MM-DD of the last real edit (LopeBase writes `updated`), else `date`. */
@@ -154,9 +156,13 @@ export function toBlogPost({ file, data, content }: RawPostFile): BlogPost {
       ? data.image
       : undefined;
 
+  const seoTitle =
+    typeof data.seoTitle === 'string' ? data.seoTitle.trim() : '';
+
   return {
     slug,
     title,
+    ...(seoTitle ? { seoTitle } : {}),
     date,
     updated: toDay(data.updated) ?? date,
     excerpt,

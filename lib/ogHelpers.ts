@@ -2,6 +2,8 @@
  * Helpers for Open Graph image generation.
  */
 
+import { clampDescription } from './metaText';
+
 /**
  * Clean markdown formatting and excess whitespace from strings.
  */
@@ -44,8 +46,9 @@ export function truncateTitle(
 }
 
 /**
- * Safely truncate descriptions to fit within 2-3 lines of text
- * without overflowing the OG image layout.
+ * Truncate descriptions to fit within 2-3 lines of text without overflowing
+ * the OG image layout. Also used for meta descriptions, so a cut ends on a
+ * sentence or clause boundary rather than mid-word with an ellipsis.
  */
 export function truncateDescription(
   desc: string | null | undefined,
@@ -54,12 +57,5 @@ export function truncateDescription(
   const cleaned = cleanText(desc);
   if (!cleaned)
     return 'Discover, filter, and install Model Context Protocol (MCP) servers to give your AI agents superpowers.';
-  if (cleaned.length <= maxLength) return cleaned;
-
-  const truncated = cleaned.slice(0, maxLength);
-  const lastSpace = truncated.lastIndexOf(' ');
-  if (lastSpace > 100) {
-    return `${truncated.slice(0, lastSpace)}…`;
-  }
-  return `${truncated}…`;
+  return clampDescription(cleaned, maxLength);
 }

@@ -1,7 +1,9 @@
+import { clampAtWord, clampDescription } from './metaText';
 import type { Server } from './servers';
 
 const MAX_DESCRIPTION = 160;
-const MAX_SUMMARY = 100;
+/** Room for the root layout's " | AllMCPs" suffix within ~60 chars. */
+const MAX_TITLE = 48;
 
 type MetaInput = Partial<
   Pick<
@@ -71,16 +73,34 @@ function listingFacts(s: MetaInput): string[] {
   return facts;
 }
 
+/**
+ * <title> for /mcp/[id] (before the " | AllMCPs" suffix). Leads with the
+ * client intent people search ("viewmax mcp for claude"), then falls back to
+ * shorter patterns for long names.
+ */
+export function buildListingTitle(displayName: string): string {
+  const base = displayName.trim();
+  const cleanName = /mcp/i.test(base) ? base : `${base} MCP`;
+  const serverName = /server$/i.test(cleanName)
+    ? cleanName
+    : `${cleanName} Server`;
+  const candidates = [
+    `${serverName} for Claude & Cursor`,
+    `${serverName} for Claude`,
+    `${cleanName}: Config & Tools`,
+    serverName,
+  ];
+  const fit = candidates.find((c) => c.length <= MAX_TITLE);
+  return fit ?? clampAtWord(cleanName, MAX_TITLE);
+}
+
 export function buildListingMetaDescription(s: MetaInput): string {
   // Prefer the LLM-written one-liner — the raw description is often scraped
-  // chrome that duplicates the upstream repo's snippet.
-  let summary = (s.aiSummary?.trim() || s.description || '')
-    .trim()
-    .replace(/\.+$/, '');
-  if (summary.length > MAX_SUMMARY) {
-    summary = `${summary.slice(0, MAX_SUMMARY - 3).trimEnd()}…`;
-  }
-  const lead = summary ? `${summary}${summary.endsWith('…') ? '' : '.'}` : '';
+  // chrome that duplicates the upstream repo's snippet. A long one is cut on
+  // a sentence or clause boundary (never mid-word) before any facts go on.
+  const raw = (s.aiSummary?.trim() || s.description || '').trim();
+  const summary = clampDescription(raw, MAX_DESCRIPTION).replace(/\.+$/, '');
+  const lead = summary && !/[!?]$/.test(summary) ? `${summary}.` : summary;
 
   // Drop trailing facts until it fits, rather than cutting mid-word.
   const facts = listingFacts(s);

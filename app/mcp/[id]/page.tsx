@@ -44,7 +44,10 @@ import {
   listingRobotsMeta,
 } from '@/lib/listingIndexability';
 import { listingIdHash, pickRotatingLinks } from '@/lib/listingLinks';
-import { buildListingMetaDescription } from '@/lib/listingMeta';
+import {
+  buildListingMetaDescription,
+  buildListingTitle,
+} from '@/lib/listingMeta';
 import { maskPaths } from '@/lib/payloadPaths';
 import { isRepositoryUrl } from '@/lib/repoUrl';
 import { parseSecurityProfile } from '@/lib/securityProfile';
@@ -156,18 +159,6 @@ import { listingLastMod } from '../../../lib/sitemapHelpers';
 // of two, so a busy D1 gets half the chances to fail the render.
 const getServer = cache(getServerById);
 
-// Keeps the rendered <title> (this string + the root layout's " | AllMCPs" suffix)
-// within ~60 chars while aligning with developer search intent (config, tools, setup).
-function buildDetailTitle(displayName: string): string {
-  const base = displayName.trim();
-  const cleanName = /mcp/i.test(base) ? base : `${base} MCP`;
-  const candidate = `${cleanName}: Config & Tools`;
-  if (candidate.length <= 48) return candidate;
-  const shortCandidate = `${cleanName} Server`;
-  if (shortCandidate.length <= 48) return shortCandidate;
-  return cleanName.slice(0, 45).trimEnd();
-}
-
 export async function generateMetadata({
   params,
 }: {
@@ -187,7 +178,7 @@ export async function generateMetadata({
   const desc = buildListingMetaDescription(server);
 
   const { displayName } = parseServerName(server.name, server.url);
-  const title = buildDetailTitle(displayName);
+  const title = buildListingTitle(displayName);
 
   // Same rule the listings sitemap uses (lib/listingIndexability.ts), so we
   // never submit a URL this page noindexes.

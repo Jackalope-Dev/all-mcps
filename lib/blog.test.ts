@@ -73,6 +73,16 @@ describe('toBlogPost (LopeBase markdown format)', () => {
     expect(post.updated).toBe('2026-11-05');
     expect(post.image).toBeUndefined();
     expect(post.tags).toEqual(['Using MCP']);
+    expect(post.seoTitle).toBeUndefined();
+  });
+
+  it('reads an optional seoTitle', () => {
+    const post = parse(
+      '---\ntitle: "A Long On-Page Title"\nseoTitle: " Short Title "\ndescription: "D"\ndate: 2026-11-05\n---\nBody',
+      'acme.md',
+    );
+    expect(post.title).toBe('A Long On-Page Title');
+    expect(post.seoTitle).toBe('Short Title');
   });
 
   it('rejects files missing required front matter or a slug filename', () => {
