@@ -1,4 +1,3 @@
 {
-  "lint/performance/noImgElement": 15,
-  "lint/suspicious/noDocumentCookie": 1
+  "lint/performance/noImgElement": 15
 }
