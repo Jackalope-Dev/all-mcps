@@ -213,6 +213,16 @@ export function middleware(req: NextRequest) {
     response = NextResponse.next();
   }
 
+  // Generated social-card images (app/**/opengraph-image.tsx) are fetched by
+  // Google from every page's og:image and were piling up under "Crawled -
+  // currently not indexed". noindex takes them out of that report; link
+  // previews are unaffected because unfurlers fetch the image whatever this
+  // header says. Not a robots.txt rule: X and Facebook obey robots.txt, so a
+  // Disallow would break the cards.
+  if (isSocialCardImage(pathname)) {
+    response.headers.set('X-Robots-Tag', 'noindex');
+  }
+
   // RFC 8288 Link Header for Agent Discovery + AEO surfaces
   const linkHeader = [
     '</.well-known/api-catalog>; rel="api-catalog"',
@@ -282,6 +292,11 @@ export function middleware(req: NextRequest) {
   }
 
   return response;
+}
+
+/** `/opengraph-image` or `/twitter-image` at any depth, with Next's optional id segment. */
+function isSocialCardImage(pathname: string): boolean {
+  return /\/(?:opengraph|twitter)-image(?:\/[^/]+)?$/.test(pathname);
 }
 
 export const config = {
