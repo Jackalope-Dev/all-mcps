@@ -107,6 +107,7 @@ export const STATIC_PAGE_LASTMOD: Record<string, string> = {
   '/privacy': '2026-11-03',
   '/guides': '2026-10-14',
   '/what-is-mcp': '2026-08-04',
+  '/find-mcp-servers': '2026-11-29',
   '/guide': '2026-08-04',
   '/build-mcp-server': '2026-10-14',
   '/mcp-security': '2026-08-04',

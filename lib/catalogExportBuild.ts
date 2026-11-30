@@ -226,6 +226,7 @@ export async function buildLlmsTxt(
   content += `- Browse Categories: https://allmcps.com/categories\n`;
   content += `- MCP Setup Guide (HowTo): https://allmcps.com/guide\n`;
   content += `- What is MCP: https://allmcps.com/what-is-mcp\n`;
+  content += `- How to Find MCP Servers (official registry and directories compared, how to choose a server): https://allmcps.com/find-mcp-servers\n`;
   content += `- How to Build an MCP Server: https://allmcps.com/build-mcp-server\n`;
   content += `- Deploy Remote MCP Server: https://allmcps.com/deploy-mcp-server\n`;
   content += `- MCP Security Best Practices: https://allmcps.com/mcp-security\n`;

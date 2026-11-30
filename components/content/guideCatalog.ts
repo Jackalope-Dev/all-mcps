@@ -77,6 +77,23 @@ export const GUIDES: GuideEntry[] = [
     ],
   },
   {
+    href: '/find-mcp-servers',
+    title: 'How to Find MCP Servers',
+    shortTitle: 'Find MCP Servers',
+    description:
+      'Where MCP servers are listed: the official registry, the reference servers, the main directories compared, your client catalog, and a checklist for choosing between candidates.',
+    topic: 'basics',
+    level: 'Beginner',
+    readMinutes: 7,
+    icon: 'search',
+    highlights: [
+      'Registry vs directory vs client catalog',
+      'Official registry, Glama, PulseMCP, mcp.so, Smithery and AllMCPs compared',
+      'Which source to use for which question',
+      'Eight checks before you install a server',
+    ],
+  },
+  {
     href: '/guide',
     title: 'LLM Agents Setup & Configuration Guide',
     shortTitle: 'LLM Agents Guide',

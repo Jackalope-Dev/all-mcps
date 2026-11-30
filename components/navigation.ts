@@ -118,6 +118,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       '/guides',
       '/guide',
       '/what-is-mcp',
+      '/find-mcp-servers',
       '/clients',
       '/mcp-for-',
       '/blog',
