@@ -119,6 +119,12 @@ export default function DirectoryGrid({
     capped: boolean;
     /** The labelled Featured row for page one (lib/browse.ts). */
     featured: Server[];
+    /**
+     * The server could not load page one (D1 down, nothing cached). The grid
+     * opens on its "Couldn't load results" banner with Retry, not on a "No
+     * servers match" empty state that blames the visitor's search.
+     */
+    unavailable?: boolean;
   };
 }) {
   return (
@@ -147,6 +153,7 @@ function BrowseView({
     total: number;
     capped: boolean;
     featured: Server[];
+    unavailable?: boolean;
   };
 }) {
   const initialParams = serverResults.params;
@@ -160,7 +167,7 @@ function BrowseView({
   const [featured, setFeatured] = useState<Server[]>(serverResults.featured);
   const [browseStatus, setBrowseStatus] = useState<
     'idle' | 'loading' | 'error'
-  >('idle');
+  >(serverResults.unavailable ? 'error' : 'idle');
   const [appending, setAppending] = useState(false);
   // Next page's offset, tracked apart from servers.length: a page can come
   // back short when a listing was hidden after its ids were cached.
@@ -216,6 +223,7 @@ function BrowseView({
     setBrowseTotal(serverResults.total);
     setBrowseCapped(serverResults.capped);
     setFeatured(serverResults.featured);
+    setBrowseStatus(serverResults.unavailable ? 'error' : 'idle');
   }, [initialServers, serverResults]);
 
   // The current filters as /api/browse params (page one).
@@ -694,7 +702,7 @@ function BrowseView({
           )}
 
           <h2 className="sr-only">Results</h2>
-          {servers.length === 0 && browseStatus !== 'loading' ? (
+          {servers.length === 0 && browseStatus === 'idle' ? (
             <div className="dir-empty">
               <div className="dir-empty-icon" aria-hidden="true">
                 <Search size={22} />
