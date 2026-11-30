@@ -58,6 +58,7 @@ import {
 } from '@/lib/adRevision';
 import type { AnalyticsSummary, ServerAnalytics } from '@/lib/analytics';
 import { categoryHueClass, DIRECTORY_CATEGORIES } from '@/lib/categories';
+import { setClientCookie } from '@/lib/clientCookie';
 import { MCP_CLIENTS } from '@/lib/clients';
 import { isFeaturedListing } from '@/lib/featuredStatus';
 import { publicViewCount } from '@/lib/format';
@@ -2183,7 +2184,13 @@ function ListingSetupSteps({
 
   const handleDismiss = () => {
     const oneWeekInSeconds = 7 * 24 * 60 * 60;
-    document.cookie = `${cookieName}=1; max-age=${oneWeekInSeconds}; path=/; SameSite=Lax`;
+    // The section hides at once; the cookie only has to be there by the
+    // next page load.
+    void setClientCookie({
+      name: cookieName,
+      value: '1',
+      maxAgeSeconds: oneWeekInSeconds,
+    });
     setIsDismissed(true);
     toast.info('Listing setup section hidden for 1 week');
   };
