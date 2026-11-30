@@ -234,6 +234,13 @@ function BrowseView({
     browseQueryString(initialParams),
   );
   const browseAbort = useRef<AbortController | null>(null);
+  // The request behind the current error, so Retry repeats it: retrying page
+  // one after a failed "Load more" threw away every page already loaded.
+  const failedRequest = useRef<{
+    query: string;
+    append: boolean;
+    offset: number;
+  } | null>(null);
 
   const fetchBrowsePage = async (
     query: string,
@@ -243,6 +250,7 @@ function BrowseView({
     browseAbort.current?.abort();
     const controller = new AbortController();
     browseAbort.current = controller;
+    failedRequest.current = null;
     setBrowseStatus('loading');
     setAppending(append);
     try {
@@ -256,6 +264,9 @@ function BrowseView({
         total: number | null;
         capped: boolean;
       };
+      // Checked here, not in the state updater below: an updater that throws
+      // does so during render and takes the whole page to the error screen.
+      if (!Array.isArray(data?.items)) throw new Error('browse: bad payload');
       if (!append) setFeatured(data.featured ?? []);
       setServers((prev) => {
         if (!append) return data.items;
@@ -268,7 +279,10 @@ function BrowseView({
       setBrowseCapped(data.capped);
       setBrowseStatus('idle');
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setBrowseStatus('error');
+      if ((e as Error).name !== 'AbortError') {
+        failedRequest.current = { query, append, offset };
+        setBrowseStatus('error');
+      }
     } finally {
       if (browseAbort.current === controller) setAppending(false);
     }
@@ -665,7 +679,14 @@ function BrowseView({
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => void fetchBrowsePage(browseKey, false)}
+                onClick={() => {
+                  const failed = failedRequest.current;
+                  void fetchBrowsePage(
+                    failed?.query ?? browseKey,
+                    failed?.append ?? false,
+                    failed?.offset ?? 0,
+                  );
+                }}
               >
                 <RotateCw size={14} aria-hidden="true" /> Retry
               </button>

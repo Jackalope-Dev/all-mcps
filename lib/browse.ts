@@ -36,6 +36,12 @@ export type BrowseResult = {
   total: number | null;
   /** True when `total` hit the search pool cap, so "500+" is the honest count. */
   capped: boolean;
+  /**
+   * D1 could not answer and no cached copy exists, so the empty lists mean
+   * "try again", not "nothing matches". /api/browse answers 503 for it: sent
+   * as a 200 it read as zero results and sat in the edge cache for 5 minutes.
+   */
+  unavailable?: boolean;
 };
 
 /** Ranked search results considered for facets and sorting. */
@@ -247,12 +253,16 @@ export async function browseCatalog(
     { freshMs: CACHE_TTL_SECONDS * 1000, maxAgeSeconds: 24 * 60 * 60 },
     () => searchPage(db, p, now),
   );
-  const { ids, total, capped, featuredIds } = cached ?? {
-    ids: [],
-    total: 0,
-    capped: false,
-    featuredIds: [],
-  };
+  if (!cached) {
+    return {
+      items: [],
+      featured: [],
+      total: 0,
+      capped: false,
+      unavailable: true,
+    };
+  }
+  const { ids, total, capped, featuredIds } = cached;
   // One hydrate for both lists; a featured listing is often on the page too.
   const all = await getFeedItemsByIds([...new Set([...ids, ...featuredIds])]);
   const byId = new Map(all.map((s) => [s.id, s]));
@@ -260,7 +270,14 @@ export async function browseCatalog(
     list
       .map((id) => byId.get(id))
       .filter((s): s is DirectoryFeedItem => Boolean(s));
-  return { items: pick(ids), featured: pick(featuredIds), total, capped };
+  const items = pick(ids);
+  // A whole page of cached ids that hydrates to nothing is D1 failing under
+  // getFeedItemsByIds (it falls back to the small bundled snapshot), not 30
+  // listings removed at once.
+  if (ids.length > 0 && items.length === 0) {
+    return { items, featured: [], total, capped, unavailable: true };
+  }
+  return { items, featured: pick(featuredIds), total, capped };
 }
 
 async function searchPage(

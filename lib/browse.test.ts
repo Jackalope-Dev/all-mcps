@@ -12,8 +12,12 @@ import { parseBrowseParams } from './browseParams';
 
 const sqlite = new DatabaseSync(':memory:');
 
+/** Set by a test to make every D1 statement fail, as an overloaded D1 does. */
+let d1Down = false;
+
 const d1Shim = {
   prepare(query: string) {
+    if (d1Down) throw new Error('D1_ERROR: D1 DB is overloaded.');
     let params: unknown[] = [];
     const stmt = {
       bind(...p: unknown[]) {
@@ -145,6 +149,18 @@ const browse = (qs: string) =>
 const ids = (r: { items: { id: string }[] }) => r.items.map((s) => s.id);
 
 describe('browseCatalog against real SQLite', () => {
+  it('reports a failed search as unavailable, not as zero results', async () => {
+    d1Down = true;
+    try {
+      // A query no other test runs, so nothing is cached for it.
+      const r = await browse('q=brainscanner+uncached');
+      expect(r.unavailable).toBe(true);
+      expect(r.items).toEqual([]);
+    } finally {
+      d1Down = false;
+    }
+  });
+
   it('lists only servable listings', async () => {
     const r = await browse('');
     expect(r.total).toBe(4);
