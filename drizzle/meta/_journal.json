@@ -400,6 +400,13 @@
       "when": 1795460516806,
       "tag": "0075_newsletter_features",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "6",
+      "when": 1796012254689,
+      "tag": "0076_users_created_at",
+      "breakpoints": true
     }
   ]
 }

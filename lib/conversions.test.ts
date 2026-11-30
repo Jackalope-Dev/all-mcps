@@ -109,7 +109,7 @@ describe('buildAcquisitionReport', () => {
 
 describe('acquisitionForLopebase', () => {
   it('emits the standard resource fields and 28d stats', () => {
-    const result = acquisitionForLopebase([
+    const rows = [
       row({ channel: 'github', refHost: 'github.com', landingPath: '/submit' }),
       row({
         kind: 'purchase',
@@ -118,8 +118,16 @@ describe('acquisitionForLopebase', () => {
         refHost: 'github.com',
         landingPath: '/submit',
       }),
-      row({ channel: 'direct', landingPath: '/' }),
-    ]);
+      row({
+        channel: 'direct',
+        landingPath: '/',
+        createdAt: new Date('2026-10-20T00:00:00Z'),
+      }),
+    ];
+    const result = acquisitionForLopebase(
+      rows,
+      Date.parse('2026-11-05T00:00:00Z'),
+    );
     expect(result.sources[0]).toEqual({
       id: 'github|github.com',
       channel: 'github',
@@ -131,6 +139,9 @@ describe('acquisitionForLopebase', () => {
     expect(result.landingPages.map((p) => p.path)).toEqual(['/submit', '/']);
     expect(result.stats).toEqual({
       conversions_28d: 3,
+      // Submissions exclude the paid order; only one is inside the last week.
+      submissions_7d: 1,
+      submissions_28d: 2,
       paid_conversions_28d: 1,
       revenue_28d_usd: 49,
     });
