@@ -318,8 +318,9 @@ fieldset:where(.segmented, .tl-toolbar) {
   border-color: rgba(255, 255, 255, 0.2);
 }
 
-[data-theme="light"] .tl-input:hover {
-  border-color: rgba(15, 23, 42, 0.25);
+.tl-picker-input .tl-input {
+  padding-left: 2.3rem;
+  min-height: 2.75rem;
 }
 
 .tl-input:focus {
@@ -331,6 +332,10 @@ fieldset:where(.segmented, .tl-toolbar) {
 .tl-input:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+[data-theme="light"] .tl-input:hover {
+  border-color: rgba(15, 23, 42, 0.25);
 }
 
 .tl-input.is-mono,
@@ -453,6 +458,11 @@ textarea.tl-input {
     transform var(--duration-fast) var(--ease-out);
 }
 
+.tl-code-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .tl-code-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.09);
   border-color: rgba(255, 255, 255, 0.18);
@@ -461,11 +471,6 @@ textarea.tl-input {
 
 .tl-code-btn:active:not(:disabled) {
   transform: scale(0.96);
-}
-
-.tl-code-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
 }
 
 .tl-code-btn.is-active {
@@ -913,11 +918,6 @@ textarea.tl-input {
   transform: translateY(-50%);
   color: var(--text-tertiary);
   pointer-events: none;
-}
-
-.tl-picker-input .tl-input {
-  padding-left: 2.3rem;
-  min-height: 2.75rem;
 }
 
 .tl-picker-spin {

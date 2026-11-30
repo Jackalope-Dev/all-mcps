@@ -98,10 +98,6 @@
   transform: rotate(180deg);
 }
 
-.nav-menu-panel:not([data-open]) {
-  display: none;
-}
-
 .nav-menu-panel {
   position: absolute;
   z-index: 10;
@@ -114,6 +110,10 @@
   box-shadow: var(--shadow-popover);
   transform-origin: top left;
   animation: pop-in 220ms var(--ease-spring) both;
+}
+
+.nav-menu-panel:not([data-open]) {
+  display: none;
 }
 
 /* Invisible bridge so the pointer can cross the gap into the panel. */
@@ -556,11 +556,6 @@
     border-color var(--duration-fast) var(--ease-out);
 }
 
-.footer-social a:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-}
-
 .site-footer-v2 .footer-heading,
 .site-footer-v2 .footer-accordion-summary {
   margin: 0 0 0.9rem;
@@ -589,10 +584,6 @@
   font-size: 0.875rem;
   text-decoration: none;
   transition: color var(--duration-fast) var(--ease-out);
-}
-
-:where(.site-footer-v2) .site-footer-links a:hover {
-  color: var(--text-primary);
 }
 
 .footer-tag {
@@ -626,6 +617,15 @@
 .footer-bottom-links a {
   color: var(--text-tertiary);
   text-decoration: none;
+}
+
+:where(.site-footer-v2) .site-footer-links a:hover {
+  color: var(--text-primary);
+}
+
+.footer-social a:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
 }
 
 .footer-bottom-links a:hover {

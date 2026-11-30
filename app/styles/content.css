@@ -95,10 +95,6 @@
   text-underline-offset: 3px;
 }
 
-.content-lede a:hover {
-  text-decoration-color: var(--accent-color);
-}
-
 .content-lede strong {
   color: var(--text-primary);
   font-weight: 600;
@@ -135,10 +131,6 @@
   color: var(--text-secondary);
   font-weight: 600;
   text-decoration: none;
-}
-
-.content-byline a:hover {
-  text-decoration: underline;
 }
 
 .content-meta .content-tags {
@@ -449,11 +441,6 @@ a.content-tag:hover {
     border-color var(--duration-base) var(--ease-out);
 }
 
-.toc .toc-link:hover {
-  color: var(--text-primary);
-  background: none;
-}
-
 .toc .toc-link.is-active {
   color: var(--text-primary);
   border-left-color: var(--accent-color);
@@ -582,6 +569,11 @@ a.content-tag:hover {
   font-size: 0.875rem;
 }
 
+.toc .toc-link:hover {
+  color: var(--text-primary);
+  background: none;
+}
+
 /* ── Article prose ────────────────────────────────────────────────────── */
 
 .content-prose {
@@ -633,28 +625,6 @@ a.content-tag:hover {
 
 .content-prose h2 + h3 {
   margin-top: 1.25rem;
-}
-
-.content-prose a:not([class]) {
-  color: var(--text-primary);
-  font-weight: 500;
-  text-decoration: underline;
-  text-decoration-color: var(--border-accent);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-  transition:
-    color var(--duration-fast) var(--ease-out),
-    text-decoration-color var(--duration-fast) var(--ease-out);
-}
-
-.content-prose a:not([class]):hover {
-  color: var(--accent-color);
-  text-decoration-color: var(--accent-color);
-}
-
-[data-theme="light"] .content-prose a:not([class]):hover {
-  color: #0369a1;
-  text-decoration-color: #0369a1;
 }
 
 /* Buttons and card links inside prose keep their own look (globals'
@@ -777,16 +747,20 @@ a.content-tag:hover {
   white-space: nowrap;
 }
 
-.content-prose tbody tr:hover td {
-  background: var(--surface-hover);
-}
-
 .content-prose td:first-child {
   color: var(--text-primary);
 }
 
+.content-prose tbody tr:hover td {
+  background: var(--surface-hover);
+}
+
 .content-prose img {
   border-radius: var(--radius-md);
+}
+
+.content-hub-head--split > div {
+  max-width: 44rem;
 }
 
 /* Code blocks (CopyBlock) get the same vertical rhythm as other blocks. */
@@ -808,6 +782,13 @@ a.content-tag:hover {
 
 .prose-callout > :last-child {
   margin-bottom: 0;
+}
+
+.content-empty strong {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--text-primary);
+  font-size: 1.05rem;
 }
 
 .prose-callout > strong:first-child {
@@ -883,14 +864,14 @@ a.content-tag:hover {
   color: var(--accent-color);
 }
 
-[data-theme="light"] .faq-trigger:hover {
-  color: #0369a1;
-}
-
 .faq-trigger:focus-visible {
   outline: none;
   border-radius: var(--radius-sm);
   box-shadow: var(--ring);
+}
+
+[data-theme="light"] .faq-trigger:hover {
+  color: #0369a1;
 }
 
 .faq-icon {
@@ -1041,14 +1022,6 @@ a.content-tag:hover {
 .guides-featured-title a {
   color: var(--text-primary);
   text-decoration: none;
-}
-
-.guides-featured-title a:hover {
-  color: var(--accent-color);
-}
-
-:where([data-theme="light"]) .guides-featured-title a:hover {
-  color: #0369a1;
 }
 
 .guides-featured-desc {
@@ -1288,21 +1261,6 @@ a.content-tag:hover {
   color: var(--text-secondary);
 }
 
-.content-empty strong {
-  display: block;
-  margin-bottom: 0.35rem;
-  color: var(--text-primary);
-  font-size: 1.05rem;
-}
-
-.content-head .crumbs li:last-child {
-  min-width: 0;
-  max-width: min(36ch, 100%);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 .content-hub-head--split {
   display: flex;
   flex-wrap: wrap;
@@ -1310,10 +1268,6 @@ a.content-tag:hover {
   justify-content: space-between;
   gap: 1.25rem;
   max-width: none;
-}
-
-.content-hub-head--split > div {
-  max-width: 44rem;
 }
 
 /* ── Blog index (components/BlogListClient.tsx) ───────────────────────── */
@@ -1992,14 +1946,6 @@ a.content-tag:hover {
   text-decoration: none;
 }
 
-.cl-server-name a:hover {
-  color: var(--accent-color);
-}
-
-[data-theme="light"] .cl-server-name a:hover {
-  color: #0369a1;
-}
-
 .cl-server-name span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2333,12 +2279,6 @@ a.content-tag:hover {
   margin-bottom: 0.5rem;
 }
 
-.content-prose .api-resources a {
-  font-weight: 600;
-  text-decoration: none;
-  color: inherit;
-}
-
 /* minmax(0, 1fr), not the implicit auto track: each card's one-line curl
    command is nowrap, and an auto track grew to fit it, pushing the cards
    past the article column and under the "On this page" rail. */
@@ -2356,6 +2296,14 @@ a.content-tag:hover {
   margin: 0;
   padding: 0;
   scroll-margin-top: var(--anchor-offset);
+}
+
+.content-head .crumbs li:last-child {
+  min-width: 0;
+  max-width: min(36ch, 100%);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .api-endpoint {
@@ -2635,6 +2583,58 @@ a.content-tag:hover {
   font-family: var(--font-mono);
   font-size: 0.72rem;
   color: var(--text-secondary);
+}
+
+.content-lede a:hover {
+  text-decoration-color: var(--accent-color);
+}
+
+.content-byline a:hover {
+  text-decoration: underline;
+}
+
+.content-prose a:not([class]) {
+  color: var(--text-primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border-accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    text-decoration-color var(--duration-fast) var(--ease-out);
+}
+
+.guides-featured-title a:hover {
+  color: var(--accent-color);
+}
+
+:where([data-theme="light"]) .guides-featured-title a:hover {
+  color: #0369a1;
+}
+
+.cl-server-name a:hover {
+  color: var(--accent-color);
+}
+
+.content-prose .api-resources a {
+  font-weight: 600;
+  text-decoration: none;
+  color: inherit;
+}
+
+.content-prose a:not([class]):hover {
+  color: var(--accent-color);
+  text-decoration-color: var(--accent-color);
+}
+
+[data-theme="light"] .cl-server-name a:hover {
+  color: #0369a1;
+}
+
+[data-theme="light"] .content-prose a:not([class]):hover {
+  color: #0369a1;
+  text-decoration-color: #0369a1;
 }
 
 /* State of MCP methodology links. Same look as .som-note links above; kept at

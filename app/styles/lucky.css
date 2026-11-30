@@ -63,16 +63,16 @@
     transform var(--duration-fast) var(--ease-out);
 }
 
+.lucky-mode:disabled {
+  cursor: default;
+}
+
 .lucky-mode:hover:not(:disabled) {
   border-color: var(--border-strong);
 }
 
 .lucky-mode:active:not(:disabled) {
   transform: scale(0.98);
-}
-
-.lucky-mode:disabled {
-  cursor: default;
 }
 
 .lucky-mode.is-active {

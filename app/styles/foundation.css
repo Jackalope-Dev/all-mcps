@@ -215,15 +215,15 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
-*:focus-visible {
-  outline: 2px solid var(--accent-color);
-  outline-offset: 2px;
-}
-
 /* Thin, theme-matched scrollbars. */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
 }
 
 /* ── Surfaces & cards ─────────────────────────────────────────────────── */
@@ -285,10 +285,6 @@ h3 {
     transparent 45%
   );
   transition: opacity var(--duration-base) var(--ease-out);
-}
-
-.spotlight:hover::before {
-  opacity: 1;
 }
 
 /* ── Buttons ──────────────────────────────────────────────────────────── */
@@ -430,13 +426,13 @@ h3 {
   border-color: rgba(255, 255, 255, 0.2);
 }
 
-[data-theme="light"] .form-input:hover {
-  border-color: rgba(15, 23, 42, 0.25);
-}
-
 .form-input:focus {
   border-color: var(--accent-color);
   box-shadow: var(--ring);
+}
+
+[data-theme="light"] .form-input:hover {
+  border-color: rgba(15, 23, 42, 0.25);
 }
 
 select,
@@ -580,11 +576,6 @@ fieldset:where(.fieldset-plain) {
   transition:
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
-}
-
-.segmented > button:hover,
-.segmented > a:hover {
-  color: var(--text-primary);
 }
 
 .segmented > .is-active,
@@ -971,6 +962,11 @@ fieldset:where(.fieldset-plain) {
   transition: color var(--duration-fast) var(--ease-out);
 }
 
+.segmented > button:hover,
+.segmented > a:hover {
+  color: var(--text-primary);
+}
+
 .crumbs a:hover {
   color: var(--text-primary);
 }
@@ -1167,4 +1163,8 @@ fieldset:where(.fieldset-plain) {
     color-mix(in srgb, var(--tint, var(--accent-color)) 10%, transparent),
     transparent 45%
   );
+}
+
+.spotlight:hover::before {
+  opacity: 1;
 }

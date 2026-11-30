@@ -1667,12 +1667,6 @@ details[open] > summary .lst-chevron {
     box-shadow var(--duration-fast) var(--ease-out);
 }
 
-.lst-tools-search input:focus {
-  outline: none;
-  border-color: var(--border-accent);
-  box-shadow: var(--ring);
-}
-
 .lst-tool-list {
   margin: 0;
   padding: 0;
@@ -1870,10 +1864,6 @@ details[open] > summary .lst-chevron {
   font-weight: 600;
   color: var(--text-primary);
   font-size: 0.9rem;
-}
-
-.lst-health-card > div:last-child {
-  margin-bottom: 0 !important;
 }
 
 .lst-signal-grid {
@@ -2254,10 +2244,6 @@ details[open] > summary .lst-chevron {
   display: none;
 }
 
-.lst-badge > summary:hover {
-  background: var(--surface-hover);
-}
-
 .lst-badge > summary > span {
   display: flex;
   flex-direction: column;
@@ -2319,6 +2305,10 @@ details[open] > summary .lst-chevron {
   border-top: 1px solid var(--border-color);
 }
 
+.lst-health-card > div:last-child {
+  margin-bottom: 0 !important;
+}
+
 .lst-specs dt {
   color: var(--text-tertiary);
 }
@@ -2334,10 +2324,6 @@ details[open] > summary .lst-chevron {
 .lst-specs :where(dd) a {
   color: var(--text-primary);
   text-decoration: none;
-}
-
-.lst-specs :where(dd) a:hover {
-  color: var(--accent-color);
 }
 
 .lst-specs-note {
@@ -2439,11 +2425,6 @@ details[open] > summary .lst-chevron {
   color: var(--text-tertiary);
 }
 
-.lst-glance-links a:hover {
-  background: var(--surface-hover);
-  color: var(--text-primary);
-}
-
 .lst-claim p {
   margin: 0 0 0.75rem;
   font-size: 0.8125rem;
@@ -2481,10 +2462,6 @@ details[open] > summary .lst-chevron {
   transition: color var(--duration-fast) var(--ease-out);
 }
 
-.lst-explore a:hover {
-  color: var(--accent-color);
-}
-
 .lst-explore-secondary {
   margin-top: 0.5rem !important;
   padding-top: 0.5rem !important;
@@ -2493,6 +2470,19 @@ details[open] > summary .lst-chevron {
 
 .lst-explore-secondary a {
   color: var(--text-tertiary);
+}
+
+.lst-specs :where(dd) a:hover {
+  color: var(--accent-color);
+}
+
+.lst-glance-links a:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.lst-explore a:hover {
+  color: var(--accent-color);
 }
 
 .lst-sponsored {
@@ -2862,8 +2852,8 @@ details[open] > summary .lst-chevron {
     display: none;
   }
 
-  .lst-tool.is-open .lst-tool-row::after,
-  .lst-tool-row:not(:disabled)::after {
+  .lst-tool-row:not(:disabled)::after,
+  .lst-tool.is-open .lst-tool-row::after {
     content: "";
   }
 
@@ -2997,6 +2987,12 @@ details[open] > summary .lst-chevron {
     box-shadow var(--duration-fast) var(--ease-out);
 }
 
+.lst-tools-search input:focus {
+  outline: none;
+  border-color: var(--border-accent);
+  box-shadow: var(--ring);
+}
+
 .cmp-search input:focus {
   outline: none;
   border-color: var(--border-accent);
@@ -3032,6 +3028,11 @@ details[open] > summary .lst-chevron {
     transform var(--duration-fast) var(--ease-out);
 }
 
+.cmp-result:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .cmp-result:hover:not(:disabled) {
   border-color: var(--border-strong);
   background: var(--surface-2);
@@ -3039,11 +3040,6 @@ details[open] > summary .lst-chevron {
 
 .cmp-result:active:not(:disabled) {
   transform: scale(0.98);
-}
-
-.cmp-result:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 .cmp-result[aria-pressed="true"] {
@@ -3222,6 +3218,10 @@ details[open] > summary .lst-chevron {
   list-style: none;
   cursor: pointer;
   width: max-content;
+}
+
+.lst-badge > summary:hover {
+  background: var(--surface-hover);
 }
 
 .cmp-change > summary::-webkit-details-marker {
