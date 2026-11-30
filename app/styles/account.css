@@ -1147,6 +1147,25 @@
   color: var(--text-secondary);
 }
 
+/* The one paid option a pending listing can buy: priority review. */
+.acct-success-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem 1rem;
+  margin-bottom: 1.5rem;
+  border-color: var(--border-accent);
+}
+
+.acct-success-offer-body {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.acct-success-offer-body .acct-card-sub {
+  margin-bottom: 0;
+}
+
 .acct-success-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));

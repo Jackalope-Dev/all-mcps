@@ -1,6 +1,8 @@
 import { ArrowLeft, MailCheck, MailX } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SubmitUpsellLink } from '@/components/forms/SubmitUpsellLink';
+import { formatUsd, PAID_PRODUCTS } from '@/lib/pricing';
 import '../styles/account.css';
 
 export const metadata: Metadata = {
@@ -55,6 +57,22 @@ export default async function EmailConfirmedPage({
             </Link>
           ) : null}
         </div>
+        {ok && listingId ? (
+          <p className="acct-auth-fine">
+            Still in the review queue? {PAID_PRODUCTS.priority_review.name}{' '}
+            moves it to the front, and we aim to review it within 24 hours. One
+            payment of {formatUsd(PAID_PRODUCTS.priority_review.unitAmount)},
+            same checks as every free listing.{' '}
+            <SubmitUpsellLink
+              href={`/pricing?sku=priority_review&serverId=${encodeURIComponent(listingId)}#checkout`}
+              sku="priority_review"
+              serverId={listingId}
+              placement="email_confirmed"
+            >
+              Get priority review
+            </SubmitUpsellLink>
+          </p>
+        ) : null}
       </div>
 
       <Link href="/" className="acct-auth-back">
