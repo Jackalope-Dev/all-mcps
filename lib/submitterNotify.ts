@@ -5,6 +5,7 @@ import {
   signEmailConfirmation,
 } from './emailVerification';
 import { sendNotificationEmail } from './notify';
+import { formatUsd, PAID_PRODUCTS } from './pricing';
 import {
   NEWSLETTER_SUBSCRIBERS_LIST_ID,
   PRODUCT_SUBSCRIBERS_LIST_ID,
@@ -47,6 +48,17 @@ export function syncSubmitter(s: Submission): Promise<void> {
 }
 
 /**
+ * The one paid option a pending listing can buy, as a paragraph for the
+ * receipt. Web submissions only: agents are quoted their own price by the
+ * API. The UTM tags let the acquisition report credit orders to this email.
+ */
+function priorityReviewNote(appUrl: string, serverId: string): string {
+  const p = PAID_PRODUCTS.priority_review;
+  const link = `${appUrl}/pricing?sku=${p.sku}&serverId=${encodeURIComponent(serverId)}&utm_source=allmcps&utm_medium=email&utm_campaign=submit_receipt#checkout`;
+  return `Optional: ${p.name} (${formatUsd(p.unitAmount)}, one payment) moves it to the front of the queue, and we aim to review it within 24 hours. It gets the same checks as every free listing. ${link}`;
+}
+
+/**
  * Emails a new listing's submitter. A proven address gets the usual receipt
  * and the Sequenzy sync. Any other address gets one email only: a link to
  * confirm it, which does both once clicked. Until then nothing else is sent
@@ -68,7 +80,13 @@ export async function notifySubmitter(
       heading: s.agent
         ? `Agent Submission Received: ${s.name}`
         : `Submission Received: ${s.name}`,
-      message: `${s.agent ? 'Your AI agent has submitted' : 'Thank you for submitting'} "${s.name}" to AllMCPs! Your listing is currently queued for review. You can get verified immediately by adding your official AllMCPs badge to your repository or website.`,
+      message: `${s.agent ? 'Your AI agent has submitted' : 'Thank you for submitting'} "${s.name}" to AllMCPs! Your listing is currently queued for review. You can get verified immediately by adding your official AllMCPs badge to your repository or website.${
+        s.agent
+          ? ''
+          : `
+
+${priorityReviewNote(appUrl, s.serverId)}`
+      }`,
       actionText: 'Verify & Claim Listing',
       actionUrl: `${appUrl}/mcp/${s.serverId}/claim`,
     });
