@@ -3,7 +3,12 @@ import { readEmailConfirmation } from './emailVerification';
 import { emailTestDb } from './testing/emailDb';
 
 const sendNotificationEmail = vi.fn(
-  async (_p: { to: string; actionUrl?: string; basis?: string }) => true,
+  async (_p: {
+    to: string;
+    message?: string;
+    actionUrl?: string;
+    basis?: string;
+  }) => true,
 );
 const syncSequenzySubscriber = vi.fn(
   async (_p: { email: string; tags: string[] }) => {},
@@ -78,6 +83,32 @@ describe('notifySubmitter', () => {
       }),
     );
     expect(sendNotificationEmail.mock.calls[0][0].basis).toBeUndefined();
+    // Agents are quoted their own price by the API, not in this email.
+    expect(sendNotificationEmail.mock.calls[0][0].message).not.toContain(
+      'Priority review',
+    );
+  });
+
+  it('offers priority review at its listed price in a web receipt', async () => {
+    testDb.sqlite
+      .prepare('INSERT INTO users (id, email, email_verified) VALUES (?, ?, ?)')
+      .run('u1', 'dev@brainscanner.dev', Date.now());
+    await notifySubmitter(
+      testDb.db,
+      {
+        email: 'dev@brainscanner.dev',
+        serverId: 'brain',
+        name: 'Brain',
+        newsletter: false,
+        agent: false,
+      },
+      env,
+    );
+    const { message } = sendNotificationEmail.mock.calls[0][0];
+    expect(message).toContain('Priority review ($5, one payment)');
+    expect(message).toContain(
+      '/pricing?sku=priority_review&serverId=brain&utm_source=allmcps&utm_medium=email&utm_campaign=submit_receipt#checkout',
+    );
   });
 
   it('sends nothing when the link cannot be signed', async () => {
