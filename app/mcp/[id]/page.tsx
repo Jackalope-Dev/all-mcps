@@ -1214,8 +1214,12 @@ export default async function MCPDetail({
                 >
                   <FileText size={15} aria-hidden="true" /> Full README
                 </Link>
+                {/* nofollow: alternatives pages are noindex (thin, generated
+                    per listing), so crawlers are not sent to them from every
+                    listing. Same treatment as /readme and /embed. */}
                 <Link
                   href={`/mcp/${server.id}/alternatives`}
+                  rel="nofollow"
                   className="lst-menu-item"
                 >
                   <Shuffle size={15} aria-hidden="true" /> Compare alternatives
@@ -1797,6 +1801,7 @@ export default async function MCPDetail({
                       </Link>
                       <Link
                         href={`/mcp/${server.id}/alternatives`}
+                        rel="nofollow"
                         className="link-arrow"
                       >
                         All alternatives <ArrowRight size={14} />
@@ -2215,7 +2220,10 @@ export default async function MCPDetail({
                     </li>
                   ))}
                   <li>
-                    <Link href={`/mcp/${server.id}/alternatives`}>
+                    <Link
+                      href={`/mcp/${server.id}/alternatives`}
+                      rel="nofollow"
+                    >
                       Alternatives to {displayName}
                     </Link>
                   </li>
