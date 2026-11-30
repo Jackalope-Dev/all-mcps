@@ -375,10 +375,6 @@
   transition: color var(--duration-fast) var(--ease-out);
 }
 
-.home-client:hover {
-  color: var(--text-primary);
-}
-
 @media (max-width: 640px) {
   .home-hero {
     padding-top: 2.75rem;
@@ -1479,14 +1475,14 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .home-stat:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-
   .home-stat {
     padding: 1.15rem 1rem;
     border-top: 1px solid var(--border-color);
     margin-top: -1px;
+  }
+
+  .home-stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .home-promo,
@@ -1621,6 +1617,10 @@
 
 .home-client {
   gap: 0.5rem;
+}
+
+.home-client:hover {
+  color: var(--text-primary);
 }
 
 .home-client-logo {
