@@ -42,7 +42,7 @@ type PostHogLoaded = {
  * the page with its analytics, as visitors get it.
  */
 const AUTOMATION_UA =
-  /headless|phantomjs|puppeteer|playwright|selenium|webdriver|(?<!cu)bot\b|bot\/|crawl|spider|slurp|scrap|python-requests|python-urllib|aiohttp|httpx|curl\/|wget|go-http-client|node-fetch|axios|okhttp|java\//i;
+  /headless|phantomjs|puppeteer|playwright|selenium|webdriver|bot\b|bot\/|crawl|spider|slurp|scrap|python-requests|python-urllib|aiohttp|httpx|curl\/|wget|go-http-client|node-fetch|axios|okhttp|java\//i;
 
 /**
  * True when the browser declares itself automated: `navigator.webdriver`
@@ -59,7 +59,10 @@ export function isAutomatedClient(nav: {
   if (nav.webdriver === true) return true;
   const ua = nav.userAgent ?? '';
   // Every real browser sends a user agent; an empty one is a script.
-  return ua.trim() === '' || AUTOMATION_UA.test(ua);
+  if (ua.trim() === '') return true;
+  // "CUBOT" is a phone brand. Stripped here rather than with a regex
+  // lookbehind, which older Safari cannot parse.
+  return AUTOMATION_UA.test(ua.replace(/cubot/gi, ''));
 }
 
 let started = false;
