@@ -8,7 +8,8 @@ import path from 'node:path';
  * would otherwise be pulled into the client bundle by every 'use client'
  * component that imports lib/categories (DirectoryGrid, SubmitForm, …).
  *
- * Committed like lib/blog-manifest.json and regenerated on every prebuild.
+ * Committed (it only changes with the catalog snapshot) and regenerated on
+ * every prebuild. lib/blog-manifest.json is generated too but gitignored.
  */
 const DATA_FILE = path.join(process.cwd(), 'data', 'mcp-servers.json');
 const OUTPUT_FILE = path.join(process.cwd(), 'lib', 'category-manifest.json');

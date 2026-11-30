@@ -57,3 +57,6 @@ drizzle/backfill-*.sql
 drizzle/rollback-*.sql
 badge-outreach.csv
 
+
+# Generated from content/blog by scripts/build-blog-manifest.mjs (prepare, pretypecheck, prebuild)
+/lib/blog-manifest.json
