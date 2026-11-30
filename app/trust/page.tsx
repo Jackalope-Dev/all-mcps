@@ -1225,7 +1225,7 @@ export default async function TrustPage() {
                 icon={Bot}
                 color="var(--brand-cyan)"
                 title="Crawler rules, as published"
-                detail="Our robots.txt lets ClaudeBot, PerplexityBot, and Amazonbot read the catalog, llms.txt, llms-full.txt, data.json, /api/v1/, and /api/mcp. It blocks GPTBot, Google-Extended, and Bytespider from the whole site, since they crawl for training first. Other crawlers may read pages, llms.txt, llms-full.txt, and data.json, but not /api/."
+                detail="Our robots.txt lets ClaudeBot, PerplexityBot, Amazonbot, GPTBot, and Google-Extended read the catalog, llms.txt, llms-full.txt, data.json, /api/v1/, and /api/mcp. It blocks Bytespider from the whole site. Other crawlers may read pages, llms.txt, llms-full.txt, and data.json, but not /api/."
               />
               <OpennessCard
                 icon={MessageSquare}
@@ -1236,8 +1236,8 @@ export default async function TrustPage() {
               <OpennessCard
                 icon={Lock}
                 color="var(--brand-cyan)"
-                title="Not used for training"
-                detail="We set ai-train=no. The catalog is available to read, not to train on."
+                title="Training preference"
+                detail="We set ai-train=no. That asks AI companies not to train on the catalog; it is a stated preference, not a block on their crawlers."
               />
             </div>
             <p

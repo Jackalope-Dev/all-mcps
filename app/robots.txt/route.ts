@@ -21,6 +21,8 @@ Disallow: /api/
 User-agent: ClaudeBot
 User-agent: PerplexityBot
 User-agent: Amazonbot
+User-agent: GPTBot
+User-agent: Google-Extended
 Allow: /
 Allow: /llms.txt
 Allow: /llms-full.txt
@@ -37,18 +39,16 @@ Disallow: /verify-request
 Disallow: /browse?
 Disallow: /api/browse
 
-# GPTBot, Google-Extended, and Bytespider are training-corpus crawlers first —
-# allowing them here would contradict the Content-Signal ai-train=no below.
-# (OpenAI/Google/ByteDance's separate retrieval agents — OAI-SearchBot,
-# Google-CloudVertexBot's search use, etc. — are not blocked by this rule.)
-User-agent: GPTBot
-User-agent: Google-Extended
+# GPTBot and Google-Extended are allowed in the group above: assistants named
+# other directories in every answer we checked, and Google-Extended also governs
+# Gemini grounding. Bytespider stays blocked.
 User-agent: Bytespider
 Disallow: /
 
 # Content Signals (https://contentsignals.org/ / draft-romm-aipref-contentsignals)
 # ai-input=yes: answer engines may ground/cite AllMCPs in generated responses.
-# ai-train=no: but the catalog should not be used as model training data.
+# ai-train=no: our stated preference is still that the catalog is not training
+# data. It is a preference signal, not a crawl block.
 Content-Signal: ai-train=no, search=yes, ai-input=yes
 
 # Sitemap index (auto-generated) + named shards for prioritised submission.
