@@ -246,7 +246,13 @@ export async function loadConversions(db: DrizzleD1Database, days: number) {
  * `acquisition_landing_pages`) and stats: aggregates only, last 28 days.
  * Field names are the adapter convention LopeBase reads, so keep them stable.
  */
-export function acquisitionForLopebase(rows: ConversionRow[]) {
+export function acquisitionForLopebase(
+  rows: ConversionRow[],
+  nowMs = Date.now(),
+) {
+  const weekAgoMs = nowMs - 7 * 24 * 60 * 60 * 1000;
+  let submissions28d = 0;
+  let submissions7d = 0;
   const sources = new Map<string, Record<string, string | number>>();
   const pages = new Map<string, Record<string, string | number>>();
   let conversionsTotal = 0;
@@ -271,6 +277,9 @@ export function acquisitionForLopebase(rows: ConversionRow[]) {
     if (paid) {
       paidTotal++;
       revenueCents += r.amountCents;
+    } else {
+      submissions28d++;
+      if (r.createdAt.getTime() >= weekAgoMs) submissions7d++;
     }
     const source = sourceLabel(r);
     const sourceId = `${r.channel}|${source}`;
@@ -323,6 +332,10 @@ export function acquisitionForLopebase(rows: ConversionRow[]) {
     landingPages: finish(pages),
     stats: {
       conversions_28d: conversionsTotal,
+      // Listings people submitted (web form or agent API), the site's main
+      // activity; conversions_28d also counts paid orders.
+      submissions_7d: submissions7d,
+      submissions_28d: submissions28d,
       paid_conversions_28d: paidTotal,
       revenue_28d_usd: revenueCents / 100,
     },
