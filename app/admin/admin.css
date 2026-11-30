@@ -311,11 +311,6 @@
   gap: 0.75rem 1rem;
 }
 
-.adm-section-head > div:first-child {
-  min-width: 0;
-  max-width: 48rem;
-}
-
 .adm-title {
   display: flex;
   align-items: center;
@@ -1832,6 +1827,11 @@
   display: contents;
 }
 
+.adm-section-head > div:first-child {
+  min-width: 0;
+  max-width: 48rem;
+}
+
 .adm-kv dt {
   color: var(--text-tertiary);
 }
@@ -2292,13 +2292,13 @@
     box-shadow: var(--shadow-elevated);
   }
 
+  .adm-table td:empty {
+    display: none;
+  }
+
   .adm .adm-table tbody td {
     padding: 0.45rem 0;
     border-bottom: 0;
-  }
-
-  .adm-table td:empty {
-    display: none;
   }
 
   .adm-table td[data-label]::before {

@@ -747,10 +747,6 @@ p {
   animation: badgeMarquee 90s linear infinite;
 }
 
-.badge-marquee-track:hover {
-  animation-play-state: paused;
-}
-
 @keyframes badgeMarquee {
   0% {
     transform: translateX(0);
@@ -1521,10 +1517,6 @@ html[data-hydrated] .delay-3 {
   transition: color 0.2s;
 }
 
-.nav-link:hover {
-  color: var(--text-primary);
-}
-
 /* Dashboard listing-ID chip (the rest of .dashboard-listing-id lives with the
    dashboard styles). Declared ahead of the markdown "code" rules so selector
    specificity only ascends through the file; none of them reach this chip. */
@@ -1572,10 +1564,6 @@ html[data-hydrated] .delay-3 {
   color: var(--accent-color);
   text-decoration: underline;
   text-decoration-color: rgba(0, 229, 255, 0.35);
-}
-
-.markdown-body a:hover {
-  text-decoration-color: var(--accent-color);
 }
 
 .markdown-body ul {
@@ -1648,11 +1636,6 @@ html[data-hydrated] .delay-3 {
   transition: all 0.15s ease-in-out;
 }
 
-.markdown-body li.task-list-item > input[type="checkbox"]:checked {
-  background-color: var(--accent-color);
-  border-color: var(--accent-color);
-}
-
 .markdown-body li.task-list-item > input[type="checkbox"]:checked::before {
   content: "";
   width: 0.65rem;
@@ -1661,17 +1644,17 @@ html[data-hydrated] .delay-3 {
   background-color: #020617;
 }
 
+.markdown-body
+  li.task-list-item
+  > input[type="checkbox"]:not(:checked)::before {
+  content: "";
+}
+
 [data-theme="light"]
   .markdown-body
   li.task-list-item
   > input[type="checkbox"]:checked::before {
   background-color: #ffffff;
-}
-
-.markdown-body
-  li.task-list-item
-  > input[type="checkbox"]:not(:checked)::before {
-  content: "";
 }
 
 .markdown-body code {
@@ -1711,14 +1694,6 @@ html[data-hydrated] .delay-3 {
   background: rgba(0, 229, 255, 0.05);
   padding: 1rem 1rem 1rem 1.5rem;
   border-radius: 0 8px 8px 0;
-}
-
-.markdown-body p:has(img),
-.markdown-body div:has(img) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
 }
 
 .markdown-body p[align="center"],
@@ -1841,11 +1816,6 @@ html[data-hydrated] .delay-3 {
   color: var(--text-primary);
   border-color: rgba(15, 23, 42, 0.15);
   box-shadow: var(--shadow-sm);
-}
-
-[data-theme="light"] .btn-secondary:hover {
-  background: #f1f5f9;
-  border-color: var(--accent-color);
 }
 
 .btn-glass {
@@ -2078,6 +2048,10 @@ optgroup option {
   color: var(--text-secondary);
   text-decoration: none;
   transition: color 0.2s;
+}
+
+.markdown-body a:hover {
+  text-decoration-color: var(--accent-color);
 }
 
 .breadcrumb a:hover {
@@ -3399,6 +3373,11 @@ nav[aria-label="Table of contents"] {
 }
 
 [data-theme="light"] .btn-secondary:hover {
+  background: #f1f5f9;
+  border-color: var(--accent-color);
+}
+
+[data-theme="light"] .btn-secondary:hover {
   background: rgba(15, 23, 42, 0.09);
   border-color: rgba(15, 23, 42, 0.22);
 }
@@ -3927,6 +3906,10 @@ nav[aria-label="Table of contents"] {
   animation-duration: 90s;
 }
 
+.badge-marquee-track:hover {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .badge-marquee-track {
     animation: none !important;
@@ -3943,6 +3926,10 @@ nav[aria-label="Table of contents"] {
 /* Nav active + focus polish */
 .nav-link {
   transition: color 0.15s ease;
+}
+
+.nav-link:hover {
+  color: var(--text-primary);
 }
 
 .nav-link:hover {
@@ -4102,6 +4089,14 @@ nav[aria-label="Table of contents"] {
   margin: 0.2rem 0 0;
   color: var(--text-secondary);
   font-size: 0.85rem;
+}
+
+.markdown-body p:has(img),
+.markdown-body div:has(img) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .dashboard-banner svg {
@@ -4417,6 +4412,11 @@ nav[aria-label="Table of contents"] {
   height: 16px;
   accent-color: var(--accent-color);
   cursor: pointer;
+}
+
+.markdown-body li.task-list-item > input[type="checkbox"]:checked {
+  background-color: var(--accent-color);
+  border-color: var(--accent-color);
 }
 
 .submit-client-checks {

@@ -105,11 +105,6 @@
   text-underline-offset: 3px;
 }
 
-.acct-auth-fine a:hover {
-  color: var(--text-primary);
-  text-decoration-color: currentColor;
-}
-
 .acct-auth-perks {
   width: 100%;
   max-width: 420px;
@@ -646,13 +641,13 @@
   border-color: rgba(255, 255, 255, 0.2);
 }
 
-[data-theme="light"] .acct-url-group:hover {
-  border-color: rgba(15, 23, 42, 0.25);
-}
-
 .acct-url-group:focus-within {
   border-color: var(--accent-color);
   box-shadow: var(--ring);
+}
+
+[data-theme="light"] .acct-url-group:hover {
+  border-color: rgba(15, 23, 42, 0.25);
 }
 
 .acct-url-group.is-error {
@@ -842,17 +837,6 @@
   font-family: var(--font-mono);
   font-size: 0.65rem;
   color: var(--mini-hue);
-}
-
-/* Same step sequence as the form: blue, violet, orange. */
-.acct-mini-steps li:nth-child(3n + 1) {
-  --mini-hue: var(--hue-blue);
-}
-.acct-mini-steps li:nth-child(3n + 2) {
-  --mini-hue: var(--hue-violet);
-}
-.acct-mini-steps li:nth-child(3n) {
-  --mini-hue: var(--hue-orange);
 }
 
 .acct-agent-head {
@@ -1366,14 +1350,6 @@
   margin: 0;
 }
 
-.acct-tier-price > span:first-child {
-  font-size: 2.6rem;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  color: var(--text-primary);
-}
-
 .acct-tier-per {
   font-size: 0.875rem;
   color: var(--text-tertiary);
@@ -1545,11 +1521,6 @@
   min-width: 11rem;
 }
 
-.acct-table tr:last-child th,
-.acct-table tr:last-child td {
-  border-bottom: 0;
-}
-
 .acct-table tbody tr {
   transition: background-color var(--duration-fast) var(--ease-out);
 }
@@ -1572,6 +1543,11 @@
   left: 0;
   z-index: 1;
   background: var(--surface-1);
+}
+
+.acct-table tr:last-child th,
+.acct-table tr:last-child td {
+  border-bottom: 0;
 }
 
 .acct-table thead th:first-child {
@@ -1806,6 +1782,10 @@
   cursor: pointer;
 }
 
+.acct-upgrade-row--button:disabled {
+  cursor: wait;
+}
+
 .acct-upgrade-row--button:hover:not(:disabled) {
   border-color: var(--border-accent);
   transform: translateY(-1px);
@@ -1813,10 +1793,6 @@
 
 .acct-upgrade-row--button:active:not(:disabled) {
   transform: scale(0.99);
-}
-
-.acct-upgrade-row--button:disabled {
-  cursor: wait;
 }
 
 .acct-upgrade-head {
@@ -1920,13 +1896,13 @@
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 
-.acct-stepper button:hover:not(:disabled) {
-  background: var(--surface-hover);
-}
-
 .acct-stepper button:disabled {
   color: var(--text-tertiary);
   cursor: not-allowed;
+}
+
+.acct-stepper button:hover:not(:disabled) {
+  background: var(--surface-hover);
 }
 
 .acct-stepper span {
@@ -1999,17 +1975,6 @@
     background-color var(--duration-fast) var(--ease-out);
 }
 
-.acct-contact-shortcuts a:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-2);
-  transform: translateX(2px);
-}
-
-.acct-contact-shortcuts :where(a) > svg:first-child {
-  flex-shrink: 0;
-  color: var(--tint, var(--accent-color));
-}
-
 .acct-contact-shortcuts a > span {
   flex: 1;
   min-width: 0;
@@ -2020,20 +1985,17 @@
   color: var(--text-tertiary);
 }
 
-.acct-contact-shortcuts strong {
-  font-size: 0.9rem;
-  font-weight: 600;
+.acct-tier-price > span:first-child {
+  font-size: 2.6rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
   color: var(--text-primary);
 }
 
-.acct-contact-shortcuts a > svg:last-child {
-  flex-shrink: 0;
-  color: var(--text-tertiary);
-  transition: transform var(--duration-base) var(--ease-out);
-}
-
-.acct-contact-shortcuts a:hover > svg:last-child {
-  transform: translateX(3px);
+.acct-contact-shortcuts strong {
+  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--text-primary);
 }
 
@@ -2147,11 +2109,6 @@
   transition:
     color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out);
-}
-
-.acct-legal-toc a:hover {
-  color: var(--text-primary);
-  border-left-color: var(--accent-color);
 }
 
 .acct-legal-body {
@@ -2568,6 +2525,22 @@
   color: var(--accent-color);
 }
 
+.acct-auth-fine a:hover {
+  color: var(--text-primary);
+  text-decoration-color: currentColor;
+}
+
+.acct-contact-shortcuts a:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  transform: translateX(2px);
+}
+
+.acct-legal-toc a:hover {
+  color: var(--text-primary);
+  border-left-color: var(--accent-color);
+}
+
 .acct-dash-check-n {
   flex-shrink: 0;
   display: grid;
@@ -2698,10 +2671,6 @@
   background: var(--surface-hover);
 }
 
-.acct-adv-audience-trust > svg:first-child {
-  color: var(--accent-color);
-}
-
 .acct-adv-steps ol {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2719,6 +2688,17 @@
   border: 1px solid var(--border-color);
   background: var(--surface-hover);
   counter-increment: adv;
+}
+
+/* Same step sequence as the form: blue, violet, orange. */
+.acct-mini-steps li:nth-child(3n + 1) {
+  --mini-hue: var(--hue-blue);
+}
+.acct-mini-steps li:nth-child(3n + 2) {
+  --mini-hue: var(--hue-violet);
+}
+.acct-mini-steps li:nth-child(3n) {
+  --mini-hue: var(--hue-orange);
 }
 
 .acct-adv-steps li::after {
@@ -2881,6 +2861,26 @@
 
 .acct-terminal-bar svg {
   color: var(--accent-color);
+}
+
+.acct-contact-shortcuts :where(a) > svg:first-child {
+  flex-shrink: 0;
+  color: var(--tint, var(--accent-color));
+}
+
+.acct-adv-audience-trust > svg:first-child {
+  color: var(--accent-color);
+}
+
+.acct-contact-shortcuts a > svg:last-child {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition: transform var(--duration-base) var(--ease-out);
+}
+
+.acct-contact-shortcuts a:hover > svg:last-child {
+  transform: translateX(3px);
+  color: var(--text-primary);
 }
 
 .acct-terminal pre {
