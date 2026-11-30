@@ -57,6 +57,7 @@ export async function buildCoreSitemap(
     staticEntry('/privacy', 'yearly', 0.3),
     staticEntry('/guides', 'monthly', 0.9),
     staticEntry('/what-is-mcp', 'monthly', 0.9),
+    staticEntry('/find-mcp-servers', 'monthly', 0.9),
     staticEntry('/guide', 'monthly', 0.9),
     staticEntry('/build-mcp-server', 'monthly', 0.9),
     staticEntry('/mcp-security', 'monthly', 0.9),

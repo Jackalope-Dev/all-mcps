@@ -407,8 +407,9 @@ export function LandingFaq() {
             Questions, answered
           </h2>
           <p className="section-sub">
-            New to MCP? Start with <Link href="/what-is-mcp">what MCP is</Link>{' '}
-            or the <Link href="/guides">install guides</Link>.
+            New to MCP? Start with <Link href="/what-is-mcp">what MCP is</Link>,{' '}
+            <Link href="/find-mcp-servers">how to find a server</Link> or the{' '}
+            <Link href="/guides">install guides</Link>.
           </p>
         </div>
         <FaqSection
