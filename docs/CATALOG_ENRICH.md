@@ -7,12 +7,12 @@ of cron routes improves them over time.
 
 ## Endpoints
 
-| Route | Cadence | Role |
-|-------|---------|------|
-| `POST /api/cron/health` | every 15 min | Repo/endpoint liveness, stars, last commit, npm downloads, badge recheck, live `tools/list` for hosted endpoints, install parse, soft-unpublish dead repos. Sets `listing_signals.content_changed_at` when a listing's source changes (see below). |
-| `POST /api/cron/enrich` | every 15 min | Clean descriptions, GitHub homepage/README → website, install hints, logo cascade (README image → site favicon → org avatar → user avatar), Jev category re-classification, unpublish archived/404 repos. |
-| `POST /api/cron/ai-content` | every 20 min | The per-listing AI layer: writeup (`ai_doc`), summary, overview, use cases, features, FAQ, env vars, auth/pricing/license/tags/clients, and install validation. |
-| `POST /api/cron/ai-faq` | every 4 h | FAQ backfill for listings enriched before ai-content generated FAQs. |
+| Route                       | Cadence      | Role                                                                                                                                                                                                                                               |
+| --------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/cron/health`     | every 15 min | Repo/endpoint liveness, stars, last commit, npm downloads, badge recheck, live `tools/list` for hosted endpoints, install parse, soft-unpublish dead repos. Sets `listing_signals.content_changed_at` when a listing's source changes (see below). |
+| `POST /api/cron/enrich`     | every 15 min | Clean descriptions, GitHub homepage/README → website, install hints, logo cascade (README image → site favicon → org avatar → user avatar), Jev category re-classification, unpublish archived/404 repos.                                          |
+| `POST /api/cron/ai-content` | every 20 min | The per-listing AI layer: writeup (`ai_doc`), summary, overview, use cases, features, FAQ, env vars, auth/pricing/license/tags/clients, and install validation.                                                                                    |
+| `POST /api/cron/ai-faq`     | every 4 h    | FAQ backfill for listings enriched before ai-content generated FAQs.                                                                                                                                                                               |
 
 All of them require `Authorization: Bearer <CRON_SECRET>` (`ADMIN_SECRET` is still accepted as a
 transitional alias; see `lib/cronAuth.ts`).
@@ -78,10 +78,10 @@ the last 7 days. The same card lists the most-missed searches of the last 30 day
 
 ## Secrets
 
-| Secret | Where | Purpose |
-|--------|-------|---------|
-| `CRON_SECRET` | Site Worker (relayed to the jobs Worker) + GitHub Actions repo secrets | Authorize cron HTTP calls |
-| `GITHUB_TOKEN` | **Worker only** (`wrangler secret put GITHUB_TOKEN`) | Authenticated GitHub API rate limits (~5k/hr) |
+| Secret         | Where                                                                  | Purpose                                       |
+| -------------- | ---------------------------------------------------------------------- | --------------------------------------------- |
+| `CRON_SECRET`  | Site Worker (relayed to the jobs Worker) + GitHub Actions repo secrets | Authorize cron HTTP calls                     |
+| `GITHUB_TOKEN` | **Worker only** (`wrangler secret put GITHUB_TOKEN`)                   | Authenticated GitHub API rate limits (~5k/hr) |
 
 The jobs Worker has no secrets of its own: it pulls the `JOB_SECRET_NAMES` allowlist from the site
 over the `SITE_SECRETS` binding, so a cron that needs a new secret must be added to that list.

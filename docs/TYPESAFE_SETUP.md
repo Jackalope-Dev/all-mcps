@@ -28,15 +28,15 @@ Verify with `npx wrangler secret list`.
 
 ## Where it is used
 
-| Call site | Primitive | Falls back to |
-| --- | --- | --- |
-| `app/api/cron/enrich` — category | `choice` over the 56 directory categories | The listing's existing category |
-| `app/api/cron/enrich` — website/logo among README candidates | `choice` | Heuristic first-candidate / skip |
-| `app/api/cron/auto-promote` — is this really an MCP server? | `noul` + quality `score` | Promoting, exactly as before |
-| Submit / agent intake | same review; category `choice`; duplicate `score` | Accept pending; exact-URL 409 still applies |
-| `scripts/ingest-sources.mjs` — flagged duplicate pairs | `score` (different / needs review / same) | Keep the heuristic SQL comment |
-| `app/api/cron/ai-content` — writeup gate, auth/pricing/category, install pick | `noul`/`score`/`choice` | GPT writeup still runs; regex install still used |
-| `scripts/backfill-categories.ts` — one-off sweep | `choice` | Reports zero changes |
+| Call site                                                                     | Primitive                                         | Falls back to                                    |
+| ----------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------ |
+| `app/api/cron/enrich` — category                                              | `choice` over the 56 directory categories         | The listing's existing category                  |
+| `app/api/cron/enrich` — website/logo among README candidates                  | `choice`                                          | Heuristic first-candidate / skip                 |
+| `app/api/cron/auto-promote` — is this really an MCP server?                   | `noul` + quality `score`                          | Promoting, exactly as before                     |
+| Submit / agent intake                                                         | same review; category `choice`; duplicate `score` | Accept pending; exact-URL 409 still applies      |
+| `scripts/ingest-sources.mjs` — flagged duplicate pairs                        | `score` (different / needs review / same)         | Keep the heuristic SQL comment                   |
+| `app/api/cron/ai-content` — writeup gate, auth/pricing/category, install pick | `noul`/`score`/`choice`                           | GPT writeup still runs; regex install still used |
+| `scripts/backfill-categories.ts` — one-off sweep                              | `choice`                                          | Reports zero changes                             |
 
 All Worker/API paths go through `lib/typesafe.ts`, which owns the timeout, the
 retry on `429`/`529`, and the rule that **every failure returns `null`**.
@@ -56,7 +56,7 @@ listings at random, so they are named constants rather than inline numbers:
   ones at 0.96–1.00 and genuinely unclear ones at 0.26–0.54, so this separates
   "knows" from "guessing" with room to spare.
 - `MCP_SERVER_NOUL_FLOOR` (`lib/listingReview.ts`, **0.15**) — deliberately far
-  below the midpoint, because it gates automated *rejection*. Measured against
+  below the midpoint, because it gates automated _rejection_. Measured against
   live listings the two populations sit apart but not symmetrically: a curated
   list scored 0.02, while genuine servers ranged 0.36–0.78. Anything near 0.5
   would have held back a real server.

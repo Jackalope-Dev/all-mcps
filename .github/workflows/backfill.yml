@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: 'Which cron backlog to drain'
+        description: "Which cron backlog to drain"
         required: true
         type: choice
         options:
@@ -34,13 +34,13 @@ on:
           - tag-classify
           - monorepo-repair
       max_calls:
-        description: 'Safety cap on endpoint calls. Blank uses the per-job default (health 200, enrich 600, ai-content 400, ai-faq 400, tag-classify 400).'
+        description: "Safety cap on endpoint calls. Blank uses the per-job default (health 200, enrich 600, ai-content 400, ai-faq 400, tag-classify 400)."
         required: false
-        default: ''
+        default: ""
       parallel_calls:
-        description: 'Concurrent calls per round. CAUTION: these endpoints run in the same Worker instance as live site traffic, not an isolated queue — raising this has previously correlated with Worker memory-limit/hung-request errors on real page loads during a live run. Keep at 1 until backfill load can be isolated from production.'
+        description: "Concurrent calls per round. CAUTION: these endpoints run in the same Worker instance as live site traffic, not an isolated queue — raising this has previously correlated with Worker memory-limit/hung-request errors on real page loads during a live run. Keep at 1 until backfill load can be isolated from production."
         required: false
-        default: '1'
+        default: "1"
 
 permissions:
   contents: read

@@ -54,22 +54,22 @@ runs as the MCP stdio server described below (the default `npx allmcps-server` b
 
 ## Tools
 
-| Tool                    | Required arguments   | Description                                                              |
-| ----------------------- | --------------------- | ------------------------------------------------------------------------- |
-| `search_mcp_servers`    | —                     | Search by keyword and/or category; optional `transport` (remote/stdio) and `verified_only` filters. |
-| `get_mcp_install_config`| `id`                  | Setup for a server in 13 clients (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Cline, Zed, Codex, Gemini CLI, JetBrains, Roo Code, Continue, LM Studio); optional `client` for one. |
-| `get_mcp_alternatives`  | `id`                  | Alternatives to a server in the same category.                           |
-| `compare_mcp_servers`   | `ids` (2 to 4)        | Side by side: install, evidence it works, tools, health, stars, last commit, quality score. |
-| `recommend_mcp_stack`   | `role`                | A small stack of complementary servers for a role or workflow.           |
-| `list_mcp_categories`   | —                     | List all categories with server counts.                                  |
-| `get_boost_pricing`     | —                     | Get pricing and features for boosting/featuring a listing.               |
-| `boost_mcp_server`      | `id`                  | Start a boost order — returns a Stripe checkout URL, plus x402 (USDC) payment instructions when enabled. |
-| `quote_sponsor_ad`      | `title`, `description`, `targetUrl`, `logoUrl`, `advertiserEmail` | Validate a sponsor ad and get its cost, plus x402 (USDC) payment instructions when enabled. |
-| `get_boost_status`      | `id`                  | Check boost and verified-badge status for a listing.                     |
-| `submit_mcp_server`     | `name`, `url`, `email`| Submit a new MCP server to the directory.                                |
-| `verify_mcp_claim`      | `id`                  | Verify ownership and claim a listing via GitHub README, site badge, or DNS. |
-| `register_mcp_agent`    | `email`               | Start unattended-agent registration — emails a confirmation code.        |
-| `confirm_mcp_agent`     | `email`, `code`       | Exchange the emailed code for a bearer token (see below).                |
+| Tool                     | Required arguments                                                | Description                                                                                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search_mcp_servers`     | —                                                                 | Search by keyword and/or category; optional `transport` (remote/stdio) and `verified_only` filters.                                                                                            |
+| `get_mcp_install_config` | `id`                                                              | Setup for a server in 13 clients (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Cline, Zed, Codex, Gemini CLI, JetBrains, Roo Code, Continue, LM Studio); optional `client` for one. |
+| `get_mcp_alternatives`   | `id`                                                              | Alternatives to a server in the same category.                                                                                                                                                 |
+| `compare_mcp_servers`    | `ids` (2 to 4)                                                    | Side by side: install, evidence it works, tools, health, stars, last commit, quality score.                                                                                                    |
+| `recommend_mcp_stack`    | `role`                                                            | A small stack of complementary servers for a role or workflow.                                                                                                                                 |
+| `list_mcp_categories`    | —                                                                 | List all categories with server counts.                                                                                                                                                        |
+| `get_boost_pricing`      | —                                                                 | Get pricing and features for boosting/featuring a listing.                                                                                                                                     |
+| `boost_mcp_server`       | `id`                                                              | Start a boost order — returns a Stripe checkout URL, plus x402 (USDC) payment instructions when enabled.                                                                                       |
+| `quote_sponsor_ad`       | `title`, `description`, `targetUrl`, `logoUrl`, `advertiserEmail` | Validate a sponsor ad and get its cost, plus x402 (USDC) payment instructions when enabled.                                                                                                    |
+| `get_boost_status`       | `id`                                                              | Check boost and verified-badge status for a listing.                                                                                                                                           |
+| `submit_mcp_server`      | `name`, `url`, `email`                                            | Submit a new MCP server to the directory.                                                                                                                                                      |
+| `verify_mcp_claim`       | `id`                                                              | Verify ownership and claim a listing via GitHub README, site badge, or DNS.                                                                                                                    |
+| `register_mcp_agent`     | `email`                                                           | Start unattended-agent registration — emails a confirmation code.                                                                                                                              |
+| `confirm_mcp_agent`      | `email`, `code`                                                   | Exchange the emailed code for a bearer token (see below).                                                                                                                                      |
 
 `submit_mcp_server` submissions land in the `pending` review queue at [allmcps.com](https://allmcps.com).
 The response includes a `claim_url` and a ready-to-paste `badge_markdown` snippet — adding that badge to
@@ -86,9 +86,9 @@ Every tool's full input schema (including optional arguments like `category`, `d
 
 ## Configuration
 
-| Environment variable | Default                       | Purpose                                  |
-| --------------------- | ------------------------------ | ----------------------------------------- |
-| `ALLMCPS_MCP_URL`     | `https://allmcps.com/api/mcp` | Override the remote endpoint this package bridges to. |
+| Environment variable | Default                       | Purpose                                               |
+| -------------------- | ----------------------------- | ----------------------------------------------------- |
+| `ALLMCPS_MCP_URL`    | `https://allmcps.com/api/mcp` | Override the remote endpoint this package bridges to. |
 
 ## Related
 

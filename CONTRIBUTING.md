@@ -102,7 +102,7 @@ Two ledgers track migrations, and they have to stay in step:
 
 - **wrangler's `d1_migrations` table** records what has actually been applied. It
   is the source of truth, and it keys off the `.sql` filenames in `drizzle/`.
-- **`drizzle/meta/`** records what drizzle *believes* the schema is, and is what
+- **`drizzle/meta/`** records what drizzle _believes_ the schema is, and is what
   `db:generate` diffs against to produce the next migration.
 
 They drifted once before: migrations `0034`–`0048` were hand-written and applied

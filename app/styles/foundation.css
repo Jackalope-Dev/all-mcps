@@ -854,16 +854,16 @@ fieldset:where(.fieldset-plain) {
    motion. Per-element entrances would replay inside it and stack into
    several rapid flashes, so they only play on a page's first load. */
 :root[data-navigated]
-:is(
-  .animate-in,
-  .animate-fade,
-  .page-header,
-  .content-head,
-  .acct-page-head,
-  .acct-legal-head,
-  .dashboard-page-header,
-  .dashboard-listing-card
-) {
+  :is(
+    .animate-in,
+    .animate-fade,
+    .page-header,
+    .content-head,
+    .acct-page-head,
+    .acct-legal-head,
+    .dashboard-page-header,
+    .dashboard-listing-card
+  ) {
   animation: none;
 }
 

@@ -9,6 +9,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 <!-- END:nextjs-agent-rules -->
 
 # Brand & Styling Rules
+
 When working on UI, design, or layout tasks, please refer to the [BRAND_GUIDE.md](./BRAND_GUIDE.md) to ensure consistency with our established colors, typography, and logo assets.
 
 # Sitemap lastmod (static marketing pages)
@@ -63,13 +64,13 @@ Front matter (LopeBase's "markdown" format, read by [`lib/blog.ts`](./lib/blog.t
 ---
 title: "Post title"
 description: "One sentence: listing cards, meta description, RSS."
-date: 2026-11-05            # publish day; future dates stay hidden until then
-updated: 2026-11-20         # optional: last real edit, drives dateModified + sitemap lastmod
-slug: "post-slug"           # matches the filename
+date: 2026-11-05 # publish day; future dates stay hidden until then
+updated: 2026-11-20 # optional: last real edit, drives dateModified + sitemap lastmod
+slug: "post-slug" # matches the filename
 tags: ["Building Servers", "mcp oauth"]
-image: "https://..."        # optional: first image (also in the body); JSON-LD only
+image: "https://..." # optional: first image (also in the body); JSON-LD only
 image_alt: "..."
-faq: [{"q":"Question?","a":"Answer."}]   # optional, renders FAQ + FAQPage data
+faq: [{ "q": "Question?", "a": "Answer." }] # optional, renders FAQ + FAQPage data
 ---
 ```
 
@@ -106,7 +107,6 @@ On failure: fix the cause and re-run the whole chain. Do this autonomously up to
 disable a Biome rule, weaken a type, or skip a test to pass a gate. If a gate fails
 in files you did not touch, a parallel session may be mid-flight — report it, do not
 revert their work.
-
 
 # Dev tooling
 

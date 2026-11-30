@@ -14,7 +14,7 @@ on:
     branches: [main]
   schedule:
     # Weekly, so a newly-published rule finds old code without waiting for a push.
-    - cron: '32 4 * * 1'
+    - cron: "32 4 * * 1"
 
 permissions:
   contents: read

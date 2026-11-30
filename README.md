@@ -72,15 +72,15 @@ node scripts/seed.mjs
 
 ## Tech stack
 
-| Layer | Choice |
-| --- | --- |
+| Layer     | Choice                                                                 |
+| --------- | ---------------------------------------------------------------------- |
 | Framework | Next.js (App Router) on [OpenNext](https://opennext.js.org/cloudflare) |
-| Runtime | Cloudflare Workers |
-| Database | Cloudflare D1 (SQLite) via [Drizzle ORM](https://orm.drizzle.team) |
-| Search | Cloudflare Vectorize + Workers AI for semantic search |
-| Storage | R2 for logos, screenshots, and the ISR cache |
-| Auth | Auth.js magic links, with Turnstile on public forms |
-| Tooling | Biome, Vitest, Lefthook |
+| Runtime   | Cloudflare Workers                                                     |
+| Database  | Cloudflare D1 (SQLite) via [Drizzle ORM](https://orm.drizzle.team)     |
+| Search    | Cloudflare Vectorize + Workers AI for semantic search                  |
+| Storage   | R2 for logos, screenshots, and the ISR cache                           |
+| Auth      | Auth.js magic links, with Turnstile on public forms                    |
+| Tooling   | Biome, Vitest, Lefthook                                                |
 
 ## Project layout
 
@@ -96,17 +96,17 @@ scripts/       Build, enrichment, ingest, and maintenance scripts
 
 ## Scripts
 
-| Command | What it does |
-| --- | --- |
-| `bun run dev` | Start the dev server |
-| `bun run build` | Production build |
-| `bun run verify` | Typecheck + lint + tests — the gate before any PR |
-| `bun run check` | Biome format and lint, writing fixes |
-| `bun run test` | Vitest suite |
-| `bun run preview` | Build with OpenNext and preview the Workers bundle |
-| `bun run deploy` | Build and deploy to Cloudflare Workers |
-| `bun run db:generate` | Generate a Drizzle migration from `db/schema.ts` |
-| `bun run db:migrate:local` | Apply migrations to the local D1 |
+| Command                    | What it does                                       |
+| -------------------------- | -------------------------------------------------- |
+| `bun run dev`              | Start the dev server                               |
+| `bun run build`            | Production build                                   |
+| `bun run verify`           | Typecheck + lint + tests — the gate before any PR  |
+| `bun run check`            | Biome format and lint, writing fixes               |
+| `bun run test`             | Vitest suite                                       |
+| `bun run preview`          | Build with OpenNext and preview the Workers bundle |
+| `bun run deploy`           | Build and deploy to Cloudflare Workers             |
+| `bun run db:generate`      | Generate a Drizzle migration from `db/schema.ts`   |
+| `bun run db:migrate:local` | Apply migrations to the local D1                   |
 
 ## Contributing
 

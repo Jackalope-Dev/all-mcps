@@ -22,21 +22,21 @@ name: 🧪 E2B Stdio Verification Verification
 # Manual dispatch: Actions → this workflow → "Run workflow".
 on:
   schedule:
-    - cron: '0 6 * * *' # Daily, 06:00 UTC.
+    - cron: "0 6 * * *" # Daily, 06:00 UTC.
   workflow_dispatch:
     inputs:
       concurrency:
-        description: 'Sandboxes to run at once (stay a few below your E2B plan''s concurrent-sandbox cap)'
+        description: "Sandboxes to run at once (stay a few below your E2B plan's concurrent-sandbox cap)"
         required: false
-        default: '15'
+        default: "15"
       run_budget_minutes:
-        description: 'Stop starting new listings after this many minutes (in-flight ones still finish)'
+        description: "Stop starting new listings after this many minutes (in-flight ones still finish)"
         required: false
-        default: '300'
+        default: "300"
       batch_size:
-        description: 'Listings fetched per page from the backlog (capped at 100 by the endpoint)'
+        description: "Listings fetched per page from the backlog (capped at 100 by the endpoint)"
         required: false
-        default: '100'
+        default: "100"
 
 permissions:
   contents: read

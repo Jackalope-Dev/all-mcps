@@ -26,24 +26,24 @@ updates:
           - minor
           - patch
         exclude-patterns:
-          - 'next'
-          - '@opennextjs/*'
-          - 'wrangler'
+          - "next"
+          - "@opennextjs/*"
+          - "wrangler"
       production-patch-minor:
         dependency-type: production
         update-types:
           - minor
           - patch
         exclude-patterns:
-          - 'next'
-          - '@opennextjs/*'
-          - 'wrangler'
+          - "next"
+          - "@opennextjs/*"
+          - "wrangler"
     ignore:
       # Platform-specific binaries live in optionalDependencies on purpose: the
       # dev box forces npm os=linux, and a win32 binary promoted into regular
       # dependencies breaks the Cloudflare deploy's install.
-      - dependency-name: '@img/sharp-win32-*'
-      - dependency-name: '@rollup/rollup-win32-*'
+      - dependency-name: "@img/sharp-win32-*"
+      - dependency-name: "@rollup/rollup-win32-*"
 
   # The MCP server ships its own package.json.
   - package-ecosystem: npm
@@ -57,7 +57,7 @@ updates:
       # typescript 5.6 -> 7.0 in with a routine @types/node bump.
       patch-minor:
         patterns:
-          - '*'
+          - "*"
         update-types:
           - minor
           - patch
@@ -70,4 +70,4 @@ updates:
     groups:
       actions:
         patterns:
-          - '*'
+          - "*"
