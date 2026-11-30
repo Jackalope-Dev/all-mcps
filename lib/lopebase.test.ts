@@ -67,7 +67,13 @@ const store: LopebaseStore = {
         revenue_usd: 49,
       },
     ],
-    stats: { conversions_28d: 3, paid_conversions_28d: 1, revenue_28d_usd: 49 },
+    stats: {
+      conversions_28d: 3,
+      submissions_7d: 1,
+      submissions_28d: 2,
+      paid_conversions_28d: 1,
+      revenue_28d_usd: 49,
+    },
   }),
 };
 

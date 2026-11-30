@@ -122,6 +122,8 @@ export function createLopebaseAdapter(opts: {
             enumValues: ['user', 'admin'],
             inList: true,
           },
+          // Null for accounts created before the column existed (0076).
+          { name: 'created_at', label: 'Signed up', type: 'date' },
         ],
         list: ({ limit, cursor, search }) =>
           store.listUsers({ limit: clampLimit(limit), cursor, search }),
@@ -321,6 +323,7 @@ const userColumns = {
   name: users.name,
   email: users.email,
   role: users.role,
+  created_at: users.createdAt,
 };
 
 export function d1LopebaseStore(db: DrizzleD1Database): LopebaseStore {
@@ -337,6 +340,7 @@ export function d1LopebaseStore(db: DrizzleD1Database): LopebaseStore {
         [liveCount],
         [newListings],
         [paying],
+        signups,
         acquired,
       ] = await Promise.all([
         db.select({ n: count() }).from(users),
@@ -353,6 +357,18 @@ export function d1LopebaseStore(db: DrizzleD1Database): LopebaseStore {
           .select({ n: countDistinct(servers.stripeSubscriptionId) })
           .from(servers)
           .where(eq(servers.premiumStatus, 'active')),
+        // users.created_at exists from migration 0076 and is null on older
+        // rows, so this counts real signups only from that deploy onward.
+        // Left out (not zero) if the column is missing.
+        db
+          .select({ n: count() })
+          .from(users)
+          .where(gte(users.createdAt, weekAgo))
+          .then(([row]) => row.n)
+          .catch((err) => {
+            console.error('[lopebase] signup stats failed:', err);
+            return null;
+          }),
         // Optional extra: if the conversions table is missing (deploy before
         // migration) the core stats must still load.
         acquisition().catch((err) => {
@@ -362,8 +378,8 @@ export function d1LopebaseStore(db: DrizzleD1Database): LopebaseStore {
       ]);
       return {
         users: userCount.n,
-        // Users have no signup timestamp (Auth.js schema), so weekly growth is
-        // tracked on listing submissions instead.
+        // LopeBase's standard name for new accounts in the last 7 days.
+        ...(signups === null ? {} : { signups_7d: signups }),
         listings: listingCount.n,
         listings_live: liveCount.n,
         listings_submitted_7d: newListings.n,

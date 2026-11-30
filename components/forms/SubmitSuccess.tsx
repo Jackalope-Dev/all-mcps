@@ -5,6 +5,7 @@ import {
   BadgeCheck,
   Check,
   Copy,
+  Crown,
   Info,
   Mail,
   Rocket,
@@ -13,9 +14,11 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { badgeTargetUrl } from '../../lib/badgeLink';
 import { useViewerId } from '../../lib/clientSession';
+import { trackSubmitUpsellClick, trackSubmitUpsellView } from '../../lib/gtag';
+import { formatUsd, PAID_PRODUCTS, type PaidSku } from '../../lib/pricing';
 import { toast } from '../ui/Toast';
 
 const STEPS = [
@@ -63,10 +66,27 @@ export function SubmitSuccess({
   const sampleId = submittedId || 'your-server';
   const badgeSrc = `${baseUrl}/api/badge/${sampleId}?style=shield`;
   const badgeMarkdown = `[![AllMCPs](${badgeSrc})](${badgeTargetUrl(baseUrl, sampleId, viewerId)})`;
-  const pricingHref = (sku?: string) =>
-    submittedId
-      ? `/pricing?serverId=${encodeURIComponent(submittedId)}${sku ? `&sku=${sku}` : ''}`
-      : '/pricing';
+  // With a SKU the link lands on the pricing page's checkout block, listing
+  // and plan already picked. Prices come from lib/pricing.ts, never typed here.
+  const pricingHref = (sku?: PaidSku) => {
+    const query = [
+      sku ? `sku=${sku}` : '',
+      submittedId ? `serverId=${encodeURIComponent(submittedId)}` : '',
+    ]
+      .filter(Boolean)
+      .join('&');
+    return `/pricing${query ? `?${query}` : ''}${sku ? '#checkout' : ''}`;
+  };
+  const priority = PAID_PRODUCTS.priority_review;
+  const featured = PAID_PRODUCTS.featured_7d;
+  const premium = PAID_PRODUCTS.premium_monthly;
+  const upsellClick = (sku: PaidSku | 'compare') => () =>
+    trackSubmitUpsellClick({ sku, serverId: submittedId });
+
+  // Once per success screen: the denominator for the upsell click rate.
+  useEffect(() => {
+    trackSubmitUpsellView({ serverId: submittedId });
+  }, [submittedId]);
 
   const copyBadge = async () => {
     try {
@@ -172,6 +192,34 @@ export function SubmitSuccess({
         </div>
       )}
 
+      <section
+        className="acct-card acct-success-offer"
+        aria-labelledby="submit-offer-title"
+      >
+        <span className="acct-boost-icon hue-amber" aria-hidden="true">
+          <Zap size={18} />
+        </span>
+        <div className="acct-success-offer-body">
+          <h3 id="submit-offer-title" className="acct-card-title">
+            Want it live sooner?
+          </h3>
+          <p className="acct-card-sub">
+            {priority.name} moves {name.trim() || 'your listing'} to the front
+            of the queue, and we aim to review it within 24 hours. One payment
+            of {formatUsd(priority.unitAmount)}. It gets the same checks as
+            every free listing, so it does not guarantee approval.
+          </p>
+        </div>
+        <Link
+          href={pricingHref('priority_review')}
+          className="btn btn-primary btn-md"
+          onClick={upsellClick('priority_review')}
+        >
+          Get priority review · {formatUsd(priority.unitAmount)}
+          <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+      </section>
+
       <ol className="acct-success-steps reveal-stagger">
         {STEPS.map(({ icon: Icon, title, body }, i) => (
           <li key={title} style={{ '--i': i } as React.CSSProperties}>
@@ -218,33 +266,58 @@ export function SubmitSuccess({
         ) : null}
 
         <section className="acct-card acct-success-boost">
-          <h3 className="acct-card-title">Optional: launch faster</h3>
+          <h3 className="acct-card-title">Optional: after it is approved</h3>
           <p className="acct-card-sub">
-            Free listings are always reviewed. Boosts just get you there sooner.
+            Your listing stays free forever. Paid placement opens once it is
+            live.
           </p>
           <div className="acct-boost-list">
-            <Link href={pricingHref('priority_review')} className="acct-boost">
-              <span className="acct-boost-icon" aria-hidden="true">
-                <Zap size={16} />
-              </span>
-              <span className="acct-boost-body">
-                <strong>Priority Review</strong>
-                <span>Skip ahead of the free review queue.</span>
-              </span>
-              <span className="acct-boost-price tabular">$5</span>
-            </Link>
-            <Link href={pricingHref('featured_7d')} className="acct-boost">
+            <Link
+              href={pricingHref('featured_7d')}
+              className="acct-boost"
+              onClick={upsellClick('featured_7d')}
+            >
               <span className="acct-boost-icon" aria-hidden="true">
                 <Rocket size={16} />
               </span>
               <span className="acct-boost-body">
-                <strong>7-day launch boost</strong>
-                <span>Featured on homepage discovery and search.</span>
+                <strong>{featured.name}</strong>
+                <span>
+                  A labelled Featured slot in browse and search, plus the
+                  homepage shelf.
+                </span>
               </span>
-              <span className="acct-boost-price tabular">$12</span>
+              <span className="acct-boost-price tabular">
+                {formatUsd(featured.unitAmount)}
+                <small className="acct-boost-per">/wk</small>
+              </span>
+            </Link>
+            <Link
+              href={pricingHref('premium_monthly')}
+              className="acct-boost"
+              onClick={upsellClick('premium_monthly')}
+            >
+              <span className="acct-boost-icon" aria-hidden="true">
+                <Crown size={16} />
+              </span>
+              <span className="acct-boost-body">
+                <strong>{premium.name}</strong>
+                <span>
+                  Ongoing featured rotation and listing analytics. Cancel
+                  anytime.
+                </span>
+              </span>
+              <span className="acct-boost-price tabular">
+                {formatUsd(premium.unitAmount)}
+                <small className="acct-boost-per">/mo</small>
+              </span>
             </Link>
           </div>
-          <Link href={pricingHref()} className="link-arrow">
+          <Link
+            href={pricingHref()}
+            className="link-arrow"
+            onClick={upsellClick('compare')}
+          >
             Compare all plans
             <ArrowRight size={14} aria-hidden="true" />
           </Link>
