@@ -125,6 +125,41 @@ export function trackSubmitLead(data: {
   });
 }
 
+/** Where a submitter saw the paid options: the success screen or /email-confirmed. */
+export type SubmitUpsellPlacement = 'submit_success' | 'email_confirmed';
+
+/**
+ * Custom event: submit_upsell_viewed
+ * Fired once when a post-submission screen shows its paid options, so
+ * submit_upsell_clicked has a denominator.
+ */
+export function trackSubmitUpsellView(data: {
+  serverId: string | null;
+  placement?: SubmitUpsellPlacement;
+}) {
+  trackEvent('submit_upsell_viewed', {
+    placement: data.placement ?? 'submit_success',
+    server_id: data.serverId || '',
+  });
+}
+
+/**
+ * Custom event: submit_upsell_clicked
+ * Fired when a submitter follows a paid option from the post-submission
+ * screen. `sku` is the plan, or 'compare' for the all-plans link.
+ */
+export function trackSubmitUpsellClick(data: {
+  sku: PaidSku | 'compare';
+  serverId: string | null;
+  placement?: SubmitUpsellPlacement;
+}) {
+  trackEvent('submit_upsell_clicked', {
+    placement: data.placement ?? 'submit_success',
+    sku: data.sku,
+    server_id: data.serverId || '',
+  });
+}
+
 /**
  * GA4 Standard Event: generate_lead (and contact_submission custom event)
  * Fired when a contact form is submitted.

@@ -12,7 +12,7 @@ import { servers } from '@/db/schema';
 export function emailTestDb() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(
-    "CREATE TABLE users (id TEXT PRIMARY KEY NOT NULL, name TEXT, email TEXT, email_verified INTEGER, image TEXT, role TEXT NOT NULL DEFAULT 'user')",
+    "CREATE TABLE users (id TEXT PRIMARY KEY NOT NULL, name TEXT, email TEXT, email_verified INTEGER, image TEXT, role TEXT NOT NULL DEFAULT 'user', created_at INTEGER)",
   );
   sqlite.exec('CREATE UNIQUE INDEX users_email_unique ON users (email)');
   const cols = getTableConfig(servers).columns.map((c) =>

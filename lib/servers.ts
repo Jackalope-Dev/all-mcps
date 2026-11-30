@@ -1103,7 +1103,12 @@ export async function getNewestIndexableInCategory(
               eq(serversTable.category, category),
             ),
           )
-          .orderBy(desc(serversTable.createdAt))
+          // The unary plus keeps the planner off idx_servers_status_created_id.
+          // To skip the sort it walked every active listing newest first until
+          // it had `limit` matches, so a category with fewer indexable
+          // listings than that read the whole catalog (37k rows, 10 s on prod
+          // D1). Now it reads the category through its index and sorts those.
+          .orderBy(sql`+${serversTable.createdAt} DESC`)
           .limit(limit);
         return result.length > 0 ? result : null;
       } catch (e) {

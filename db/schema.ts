@@ -486,6 +486,15 @@ export const users = sqliteTable('users', {
   image: text('image'),
   /** 'user' | 'admin' — gates /admin and /api/admin/* (see lib/adminAuth.ts). Granted manually in the DB; there is no self-serve upgrade path. */
   role: text('role').notNull().default('user'),
+  /**
+   * When the row was created: first magic-link sign-in, agent registration
+   * or a confirmed submitter address. Auth.js has no such column, so it is
+   * set here on every insert. Null on rows from before 0076; never backfill
+   * invented dates (lib/lopebase.ts counts signups from it).
+   */
+  createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(
+    () => new Date(),
+  ),
 });
 
 export const accounts = sqliteTable(

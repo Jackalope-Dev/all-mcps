@@ -930,12 +930,14 @@ export default async function ComparePage({
         <nav className="vs-more" aria-label="More comparisons">
           <Link
             href={`/mcp/${left.id}/alternatives`}
+            rel="nofollow"
             className="btn btn-secondary btn-sm"
           >
             More alternatives to {nameL}
           </Link>
           <Link
             href={`/mcp/${right.id}/alternatives`}
+            rel="nofollow"
             className="btn btn-secondary btn-sm"
           >
             More alternatives to {nameR}
