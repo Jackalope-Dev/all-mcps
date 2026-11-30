@@ -403,16 +403,23 @@ export function indexableListingSql(): SQL {
   const alive = sql`(${servers.lastCommitAt} IS NULL OR ${servers.lastCommitAt} >= ${num(aliveSince)})`;
   const githubUrl = sql`(lower(${servers.url}) GLOB 'http*://github.com/*' OR lower(${servers.url}) GLOB 'http*://www.github.com/*')`;
   const submitted = sql`(${servers.submitterEmail} IS NOT NULL AND ${verifiedRun} AND coalesce(${servers.healthStatus}, '') <> 'offline' AND NOT (${githubUrl} AND ${stars} < ${num(SUBMITTED_GITHUB_MIN_STARS)}))`;
+  // The ai_doc test comes last, after every rule that can already say no. It
+  // is the same rule as isListingIndexable (no ai_doc: never indexable, bar
+  // the search-traffic list), but ai_doc is a long text stored in overflow
+  // pages, and a CASE only evaluates the branches it reaches. Tested fourth,
+  // every scan loaded it for all ~37k rows: 2.6 s for the hub counts and 10 s
+  // for a small category's newest list, long enough for D1 to reset and fail
+  // every query in flight (Nov 2026). Now only the ~1k rows that pass
+  // everything else load it.
   return sql`(CASE
     WHEN ${servers.id} IN (${idList(Object.keys(DUPLICATE_LISTINGS))}) THEN 0
     WHEN ${servers.staleFlaggedAt} IS NOT NULL THEN 0
     WHEN ${servers.id} IN (${idList(SEARCH_TRAFFIC_LISTINGS)}) THEN 1
-    WHEN coalesce(${servers.aiDoc}, '') = '' THEN 0
     WHEN coalesce(${servers.healthStatus}, '') = 'archived' THEN 0
-    WHEN coalesce(${servers.isOfficial}, 0) = 1 OR coalesce(${servers.ownerVerified}, 0) = 1 THEN 1
-    WHEN ${strong} THEN 1
-    WHEN ${genericSlug} THEN 0
-    WHEN ${traction} AND ${verifiedRun} AND ${alive} THEN 1
-    WHEN ${submitted} THEN 1
+    WHEN (
+      coalesce(${servers.isOfficial}, 0) = 1 OR coalesce(${servers.ownerVerified}, 0) = 1
+      OR ${strong}
+      OR (NOT ${genericSlug} AND ((${traction} AND ${verifiedRun} AND ${alive}) OR ${submitted}))
+    ) THEN (CASE WHEN coalesce(${servers.aiDoc}, '') = '' THEN 0 ELSE 1 END)
     ELSE 0 END) = 1`;
 }
