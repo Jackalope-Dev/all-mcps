@@ -15,6 +15,10 @@
  * window.gtag (a dataLayer queue, so order is kept). PostHog starts opted out;
  * when it finishes loading it is synced with the stored choice, because the
  * banner's own opt-in call usually runs before PostHog exists.
+ *
+ * Automation: browsers that say they are scripted are not counted at all
+ * (isAutomatedClient). Pages are server-rendered, so crawlers and tools still
+ * read everything; they just stop inflating GA and PostHog visitor counts.
  */
 
 const GA_ID = 'G-NZ92KYZX74';
@@ -30,6 +34,33 @@ type PostHogLoaded = {
   opt_in_capturing?: () => void;
   opt_out_capturing?: () => void;
 };
+
+/**
+ * User agents of software that fetches pages without a person behind it:
+ * headless browsers, browser-automation drivers, crawlers and HTTP libraries.
+ * Lighthouse / PageSpeed are left out on purpose so lab runs keep measuring
+ * the page with its analytics, as visitors get it.
+ */
+const AUTOMATION_UA =
+  /headless|phantomjs|puppeteer|playwright|selenium|webdriver|(?<!cu)bot\b|bot\/|crawl|spider|slurp|scrap|python-requests|python-urllib|aiohttp|httpx|curl\/|wget|go-http-client|node-fetch|axios|okhttp|java\//i;
+
+/**
+ * True when the browser declares itself automated: `navigator.webdriver`
+ * (set by WebDriver, Puppeteer, Playwright and headless Chrome unless
+ * deliberately hidden) or a bot / headless user agent. In November 2026
+ * about 98% of GA4 "visitors" were single-pageview desktop automation.
+ * Only self-declared automation is caught; a bot that hides both signals
+ * still counts, and no real browser sets either.
+ */
+export function isAutomatedClient(nav: {
+  webdriver?: boolean;
+  userAgent?: string;
+}): boolean {
+  if (nav.webdriver === true) return true;
+  const ua = nav.userAgent ?? '';
+  // Every real browser sends a user agent; an empty one is a script.
+  return ua.trim() === '' || AUTOMATION_UA.test(ua);
+}
 
 let started = false;
 const readyCallbacks: Array<() => void> = [];
@@ -114,6 +145,9 @@ const INTERACTION_EVENTS = [
  * cleanup function.
  */
 export function scheduleAnalytics(fallbackMs = 5000): () => void {
+  // Never load for automation: no listeners, no timer, nothing to clean up.
+  if (isAutomatedClient(navigator)) return () => {};
+
   let timer: number | undefined;
   let idle: number | undefined;
 
