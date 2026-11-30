@@ -25,7 +25,11 @@ import { recheckEndpointNow } from '../../../../lib/endpointRecheck';
 import { computeFeaturedUntil } from '../../../../lib/featuredGrant';
 import { OFFICIAL_SOURCES } from '../../../../lib/featuredStatus';
 import { getGithubToken } from '../../../../lib/githubAuth';
-import { notifyListingIndexed } from '../../../../lib/indexnow';
+import {
+  forgetIndexNowUrls,
+  listingUrl,
+  notifyListingIndexedInBackground,
+} from '../../../../lib/indexnow';
 import {
   approvePendingListing,
   rejectPendingListing,
@@ -404,9 +408,12 @@ export async function POST(req: Request) {
         });
       }
 
-      // Republished listing should re-enter search indexes promptly.
+      // Republished listing should re-enter search indexes promptly. Coming
+      // back from removed is a change even with the same writeup, so drop its
+      // IndexNow state first.
       if (action === 'republish' && updateResult[0]) {
-        void notifyListingIndexed(updateResult[0]).catch(() => {});
+        await forgetIndexNowUrls(db, [listingUrl(id)]);
+        notifyListingIndexedInBackground(db, updateResult[0]);
       }
     } else if (action === 'withdraw') {
       // An owner's takedown request. One-way on purpose: republish only

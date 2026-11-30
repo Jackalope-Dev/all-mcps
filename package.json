@@ -27,7 +27,6 @@
     "db:migrate:local": "wrangler d1 migrations apply all-mcps --local",
     "db:migrate:prod": "wrangler d1 migrations apply all-mcps --remote",
     "db:studio": "drizzle-kit studio",
-    "submit-index": "node scripts/submit-indexnow.mjs",
     "ingest-sources": "node scripts/ingest-sources.mjs",
     "backfill-categories": "tsx scripts/backfill-categories.ts",
     "capture-screenshots": "node scripts/capture-screenshots.mjs",

@@ -69,7 +69,7 @@ const UTILITY_ACTIONS: UtilityAction[] = [
     name: 'IndexNow Search Pinger',
     category: 'SEO & Indexing',
     description:
-      'Notifies Bing, Yandex, and IndexNow search engines of new and updated listing URLs for rapid indexing.',
+      'Sends Bing, Yandex and other IndexNow engines the listing, post and page URLs that changed since their last accepted submission.',
     icon: Search,
     hue: 'hue-orange',
   },

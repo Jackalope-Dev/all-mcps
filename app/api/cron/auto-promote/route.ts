@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { listingSignals, servers } from '../../../../db/schema';
 import { isCronAuthorized } from '../../../../lib/cronAuth';
 import { getGithubToken } from '../../../../lib/githubAuth';
-import { notifyListingIndexed } from '../../../../lib/indexnow';
+import { notifyListingsIndexed } from '../../../../lib/indexnow';
 import {
   fetchGithubRepo,
   isPackageInstallable,
@@ -44,7 +44,8 @@ import { isSafeSubmissionUrl } from '../../../../lib/urlSafety';
  *
  * Deliberately does NOT replicate every admin-approve side effect: no
  * submitter email (there isn't one). It DOES ping IndexNow, same as a human
- * approval, since fast discovery is the whole point of promoting at all.
+ * approval, since fast discovery is the whole point of promoting at all, but
+ * once per run for every promoted listing rather than one request each.
  */
 
 const BATCH_SIZE = 100;
@@ -223,6 +224,7 @@ export async function POST(req: Request) {
     let removedCount = 0;
     let stillPending = 0;
     let heldForReview = 0;
+    const promotedRows: (typeof servers.$inferSelect)[] = [];
 
     for (const s of candidates) {
       if (Date.now() > deadline) break;
@@ -298,10 +300,7 @@ export async function POST(req: Request) {
           promoted++;
           if (review.reviewed)
             await upsertSignals(db, s.id, reviewColumns(review));
-          void notifyListingIndexed(result[0], [
-            '/browse',
-            '/sitemap.xml',
-          ]).catch(() => {});
+          promotedRows.push(result[0]);
         }
         continue;
       }
@@ -323,6 +322,9 @@ export async function POST(req: Request) {
         stillPending++;
       }
     }
+
+    // One IndexNow request for the whole run (only the indexable ones go).
+    await notifyListingsIndexed(db, promotedRows);
 
     return NextResponse.json({
       checked: candidates.length,

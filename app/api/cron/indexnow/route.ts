@@ -1,40 +1,56 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
-import { and, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import { NextResponse } from 'next/server';
-import { servers } from '../../../../db/schema';
+import { indexnowUrls, jobCursors, servers } from '../../../../db/schema';
 import { getAllPosts } from '../../../../lib/blog';
 import { isCronAuthorized } from '../../../../lib/cronAuth';
-import { submitIndexNowUrls } from '../../../../lib/indexnow';
+import {
+  type IndexNowEntry,
+  LISTING_HUBS,
+  listingFingerprint,
+  listingUrl,
+  SITE_ORIGIN,
+  seedIndexNowState,
+  submitChangedUrls,
+} from '../../../../lib/indexnow';
 import { indexableListingSql } from '../../../../lib/listingIndexability';
 import { STATIC_PAGE_LASTMOD } from '../../../../lib/sitemapHelpers';
 
 /**
- * Change-scoped IndexNow safety net. IndexNow is a "this URL just changed"
- * signal, so this cron only submits URLs that genuinely changed in the lookback
- * window: indexable listings that were approved or got their writeup in the
- * last 3 days, blog posts published in the last 3 days, and static pages whose
- * STATIC_PAGE_LASTMOD falls in the last 3 days. It also pings the hubs that
- * content shows up on (home and /browse for listings, /blog for posts); when
- * nothing changed it submits nothing.
+ * Daily IndexNow catch-up. IndexNow is a "this URL just changed" signal, so
+ * this only sends URLs whose current version was never accepted (see
+ * lib/indexnow.ts): indexable listings whose writeup (ai_doc_at) is new since
+ * their last 200/202, blog posts whose `updated` date changed, and static
+ * pages whose STATIC_PAGE_LASTMOD date changed. A listing the real-time
+ * approve/republish ping already sent has a matching row and is skipped, so a
+ * change goes out once, from whichever path gets there first. Hubs (/browse
+ * for listings, /blog for posts) ride along only when an item they list is
+ * sent in this run. A quiet day sends nothing.
  *
- * We deliberately do NOT re-ping static hubs or "top engagement" authority
- * pages on a fixed daily cadence — resubmitting unchanged URLs is what makes
- * Bing Webmaster flag the key as "batch mode", which Bing recommends against.
- * Real-time discovery is handled by the per-approve/republish pings in
- * lib/indexnow.ts; this cron just catches fire-and-forget misses.
+ * The first run (no `indexnow:seeded` cursor) records every current URL's
+ * version and sends nothing, rather than treating the whole site as new.
  *
  * Listings are filtered to the indexable ones, the same set the listings
  * sitemap submits. A new listing is usually approved before its writeup
  * exists, so it is noindexed and outside the sitemap at first; pinging it then
- * is what made Bing flag "important pages missing in sitemaps". The writeup
- * landing (aiDocAt) is usually when it becomes indexable, so that counts as
- * the change.
+ * is what made Bing flag "important pages missing in sitemaps".
  * (Google ignores IndexNow either way.)
  */
-const LOOKBACK_MS = 3 * 24 * 60 * 60 * 1000;
 const MAX_URLS = 100;
-const HOST = 'https://allmcps.com';
+const SEEDED_CURSOR = 'indexnow:seeded';
+
+/** SQL twin of listingFingerprint (ai_doc_at is stored in epoch seconds). */
+const listingFingerprintSql = sql<string>`CAST(CAST(coalesce(${servers.aiDocAt}, 0) AS INTEGER) AS TEXT)`;
+const listingUrlSql = sql<string>`${`${SITE_ORIGIN}/mcp/`} || ${servers.id}`;
+
+function indexableListings() {
+  return and(
+    eq(servers.status, 'active'),
+    isNull(servers.staleFlaggedAt),
+    indexableListingSql(),
+  );
+}
 
 export async function POST(req: Request) {
   try {
@@ -55,90 +71,92 @@ export async function POST(req: Request) {
     }
 
     const db = drizzle(env.DB as any);
-    const since = new Date(Date.now() - LOOKBACK_MS);
 
-    // 1) Indexable listings approved or written up in the lookback window
-    const recent = await db
-      .select({ id: servers.id })
-      .from(servers)
-      .where(
-        and(
-          eq(servers.status, 'active'),
-          isNull(servers.staleFlaggedAt),
-          indexableListingSql(),
-          or(gte(servers.createdAt, since), gte(servers.aiDocAt, since)),
-        ),
-      )
-      .orderBy(
-        desc(sql`max(${servers.createdAt}, coalesce(${servers.aiDocAt}, 0))`),
-      )
-      .limit(40);
-    const listingUrls = recent.map((s) => `${HOST}/mcp/${s.id}`);
-
-    // 2) Blog posts published, and static pages shipped, in the window (by
-    // YYYY-MM-DD date). Same window as listings: each changed URL is pinged on
-    // the few daily runs that cover it, not for two weeks.
-    const dayCutoff = since.toISOString().slice(0, 10);
-    let blogUrls: string[] = [];
+    const staticEntries: IndexNowEntry[] = Object.entries(
+      STATIC_PAGE_LASTMOD,
+    ).map(([p, date]) => ({
+      url: p === '/' ? SITE_ORIGIN : `${SITE_ORIGIN}${p}`,
+      fingerprint: date,
+    }));
+    let blogEntries: IndexNowEntry[] = [];
     try {
-      blogUrls = getAllPosts()
-        .filter((p) => p.date >= dayCutoff)
-        .slice(0, 10)
-        .map((p) => `${HOST}/blog/${p.slug}`);
+      blogEntries = getAllPosts().map((p) => ({
+        url: `${SITE_ORIGIN}/blog/${p.slug}`,
+        fingerprint: p.updated,
+        hubs: ['/blog'],
+      }));
     } catch {
       /* blog optional at runtime */
     }
 
-    const staticUrls = Object.entries(STATIC_PAGE_LASTMOD)
-      .filter(([, date]) => date >= dayCutoff)
-      .map(([p]) => (p === '/' ? HOST : `${HOST}${p}`));
-
-    const changedUrls = [...listingUrls, ...blogUrls, ...staticUrls];
-
-    // Nothing changed → submit nothing. IndexNow is a change signal, not a
-    // sitemap resubmission; a quiet day should be quiet.
-    if (changedUrls.length === 0) {
+    const [seeded] = await db
+      .select({ value: jobCursors.value })
+      .from(jobCursors)
+      .where(eq(jobCursors.name, SEEDED_CURSOR))
+      .limit(1);
+    if (!seeded) {
+      await seedIndexNowState(db, [...staticEntries, ...blogEntries]);
+      // Listings in one statement; real-time pings that got in first keep
+      // their rows.
+      await db.run(sql`INSERT INTO ${indexnowUrls} (url, fingerprint, submitted_at)
+        SELECT ${listingUrlSql}, ${listingFingerprintSql}, unixepoch()
+        FROM ${servers} WHERE ${indexableListings()}
+        ON CONFLICT (url) DO NOTHING`);
+      const now = new Date();
+      await db
+        .insert(jobCursors)
+        .values({
+          name: SEEDED_CURSOR,
+          value: now.toISOString(),
+          updatedAt: now,
+        })
+        .onConflictDoNothing();
       return NextResponse.json({
         success: true,
+        seeded: true,
         submitted: 0,
-        core: 0,
-        blog: 0,
-        static: 0,
-        recentListings: 0,
-        windowDays: 3,
+        message: 'seeded IndexNow state, submitted nothing',
       });
     }
 
-    // 3) Hubs the new content appears on — only these, not every core page:
-    // re-pinging ~30 unchanged guides daily is the batch-mode resubmission
-    // described above.
-    const corePaths = [
-      ...(listingUrls.length > 0 ? ['/', '/browse'] : []),
-      ...(blogUrls.length > 0 ? ['/blog'] : []),
-    ];
-    const coreUrls = corePaths.map((p) => (p === '/' ? HOST : `${HOST}${p}`));
+    // Indexable listings whose current writeup was never accepted.
+    const pending = await db
+      .select({ id: servers.id, aiDocAt: servers.aiDocAt })
+      .from(servers)
+      .leftJoin(indexnowUrls, eq(indexnowUrls.url, listingUrlSql))
+      .where(
+        and(
+          indexableListings(),
+          or(
+            isNull(indexnowUrls.url),
+            ne(indexnowUrls.fingerprint, listingFingerprintSql),
+          ),
+        ),
+      )
+      .orderBy(desc(sql`coalesce(${servers.aiDocAt}, 0)`))
+      .limit(MAX_URLS);
+    const listingEntries: IndexNowEntry[] = pending.map((s) => ({
+      url: listingUrl(s.id),
+      fingerprint: listingFingerprint(s.aiDocAt),
+      hubs: LISTING_HUBS,
+    }));
 
-    // Priority order: hubs → changed static pages → new blog → changed
-    // listings (dedupe by URL)
-    const seen = new Set<string>();
-    const urls: string[] = [];
-    for (const u of [...coreUrls, ...staticUrls, ...blogUrls, ...listingUrls]) {
-      if (seen.has(u)) continue;
-      seen.add(u);
-      urls.push(u);
-      if (urls.length >= MAX_URLS) break;
-    }
-
-    const ok = await submitIndexNowUrls(urls);
+    // Priority: changed static pages → posts → listings.
+    const result = await submitChangedUrls(
+      db,
+      [...staticEntries, ...blogEntries, ...listingEntries],
+      { max: MAX_URLS },
+    );
 
     return NextResponse.json({
-      success: ok,
-      submitted: urls.length,
-      core: coreUrls.length,
-      blog: blogUrls.length,
-      static: staticUrls.length,
-      recentListings: recent.length,
-      windowDays: 3,
+      success: result.status === null || result.submitted.length > 0,
+      submitted: result.submitted.length,
+      status: result.status,
+      pendingListings: pending.length,
+      message:
+        result.status === null
+          ? 'nothing changed, submitted nothing'
+          : `submitted ${result.submitted.length} URLs, IndexNow answered ${result.status}`,
     });
   } catch (error) {
     console.error('IndexNow cron error:', error);

@@ -840,6 +840,18 @@ export const jobCursors = sqliteTable('job_cursors', {
 });
 
 /**
+ * IndexNow state, one row per URL we track: the content fingerprint (listing
+ * writeup time, post `updated` date, STATIC_PAGE_LASTMOD date) at its last
+ * successful (200/202) submission. A URL is submitted again only when its
+ * fingerprint changes, so each change goes out once (lib/indexnow.ts).
+ */
+export const indexnowUrls = sqliteTable('indexnow_urls', {
+  url: text('url').primaryKey(),
+  fingerprint: text('fingerprint').notNull(),
+  submittedAt: integer('submitted_at', { mode: 'timestamp' }).notNull(),
+});
+
+/**
  * Mode per automation gate (lib/autoDecision.ts): 'off', 'shadow' (record
  * what it would do, act on nothing) or 'live' (act). A gate with no row is in
  * shadow — nothing acts until an admin turns it on.
