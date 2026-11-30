@@ -187,6 +187,13 @@ export default function AboutPage() {
           <strong>Jackalope Digital</strong>. Our team builds high-performance
           tools, applications, and infrastructure for the modern AI ecosystem.
         </p>
+        <p>
+          AllMCPs is also listed on{' '}
+          <a href="https://aijet.cc" target="_blank" rel="noopener">
+            AI Jet
+          </a>
+          . AI Jet is a free directory of AI tools and SaaS products.
+        </p>
 
         <h2 id="verification">How listings are verified and ranked</h2>
         <p>
