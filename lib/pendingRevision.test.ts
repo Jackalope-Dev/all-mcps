@@ -153,3 +153,53 @@ describe('editChangesWriteupInputs', () => {
     );
   });
 });
+
+describe('pendingRevisionToDbPatch install', () => {
+  const now = new Date('2026-12-01T00:00:00Z');
+  const live = {
+    suggestedInstallCommand: 'npx',
+    suggestedInstallArgs: '["-y","brain-scanner"]',
+    installSource: null,
+  };
+
+  it("makes an approved command the install, stamped as the owner's", () => {
+    expect(
+      pendingRevisionToDbPatch(
+        { suggestedInstallArgs: ['-y', 'brain-scanner', 'mcp'] },
+        now,
+        live,
+      ),
+    ).toEqual({
+      suggestedInstallArgs: '["-y","brain-scanner","mcp"]',
+      installKind: 'stdio',
+      installCommand: 'npx',
+      installArgs: '["-y","brain-scanner","mcp"]',
+      installPackage: 'brain-scanner',
+      installConfidence: 'high',
+      installSource: 'owner',
+    });
+  });
+
+  it('hands the install back when the owner clears their command', () => {
+    expect(
+      pendingRevisionToDbPatch(
+        { suggestedInstallCommand: '', suggestedInstallArgs: [] },
+        now,
+        { ...live, installSource: 'owner' },
+      ),
+    ).toEqual({
+      suggestedInstallCommand: null,
+      suggestedInstallArgs: null,
+      installSource: null,
+    });
+  });
+
+  it('leaves the install alone without the live row or an install edit', () => {
+    expect(
+      pendingRevisionToDbPatch({ suggestedInstallCommand: 'uvx' }, now),
+    ).toEqual({ suggestedInstallCommand: 'uvx' });
+    expect(
+      pendingRevisionToDbPatch({ name: 'Brain Scanner 2' }, now, live),
+    ).toEqual({ name: 'Brain Scanner 2' });
+  });
+});

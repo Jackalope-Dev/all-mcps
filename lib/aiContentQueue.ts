@@ -14,6 +14,7 @@ import {
 } from 'drizzle-orm';
 import type { drizzle } from 'drizzle-orm/d1';
 import { listingSignals, servers } from '../db/schema';
+import { installProtectedSql, installSourceColumn } from './installSourceSql';
 
 /**
  * Which listings the ai-content cron spends its LLM budget on, and in what
@@ -139,6 +140,9 @@ const claimColumns = {
   tools: servers.tools,
   remoteEndpointUrl: servers.remoteEndpointUrl,
   setupSource: servers.setupSource,
+  installSource: installSourceColumn,
+  installKind: servers.installKind,
+  installCommand: servers.installCommand,
   aiEnrichedAt: servers.aiEnrichedAt,
 };
 
@@ -300,20 +304,27 @@ type InstallPass = {
   recheckBefore: Date;
 };
 
-/** Due for an install pick (cheap columns only). Also the claim's guard. */
+/**
+ * Due for an install pick (cheap columns only). Also the claim's guard. An
+ * install the registry, the owner or an admin wrote is never due: the pick
+ * could not replace it (lib/installSource.ts), so claiming it only spends a
+ * README fetch and a Jev call.
+ */
 function installDueWhere({ installOnly, recheckBefore }: InstallPass): SQL {
-  if (!installOnly) return isNull(servers.installExtractedAt);
-  return or(
-    isNull(servers.installExtractedAt),
-    // No install found last time, but the repo has moved on since (a README
-    // often gains its install command later). At most weekly, so busy repos
-    // don't re-pick on every commit.
-    and(
-      isNull(servers.installPackage),
-      gt(servers.lastCommitAt, servers.installExtractedAt),
-      lt(servers.installExtractedAt, recheckBefore),
-    ),
-  ) as SQL;
+  const due = installOnly
+    ? or(
+        isNull(servers.installExtractedAt),
+        // No install found last time, but the repo has moved on since (a README
+        // often gains its install command later). At most weekly, so busy repos
+        // don't re-pick on every commit.
+        and(
+          isNull(servers.installPackage),
+          gt(servers.lastCommitAt, servers.installExtractedAt),
+          lt(servers.installExtractedAt, recheckBefore),
+        ),
+      )
+    : isNull(servers.installExtractedAt);
+  return and(due, sql`NOT ${installProtectedSql}`) as SQL;
 }
 
 /**
@@ -426,6 +437,7 @@ export async function claimInstallIds(
     category: string;
     tools: string | null;
     remoteEndpointUrl?: string | null;
+    setupSource?: string | null;
   }[] = [];
   for (let i = 0; i < ids.length; i += INSTALL_CLAIM_CHUNK) {
     const rows = await db
@@ -445,6 +457,7 @@ export async function claimInstallIds(
         category: servers.category,
         tools: servers.tools,
         remoteEndpointUrl: servers.remoteEndpointUrl,
+        // No install_source: a protected row is never claimed (installDueWhere).
         setupSource: servers.setupSource,
       });
     claimed.push(...rows);

@@ -1,10 +1,15 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { servers, stdioVerifications } from '../../../../../db/schema';
+import {
+  listingSignals,
+  servers,
+  stdioVerifications,
+} from '../../../../../db/schema';
 import { isCronAuthorized } from '../../../../../lib/cronAuth';
+import { installProtectedSql } from '../../../../../lib/installSourceSql';
 import { isPackageInstallable } from '../../../../../lib/listingEnrich';
 import { toolsFitListing } from '../../../../../lib/listingSignals';
 import { storeSecurityProfile } from '../../../../../lib/securityProfileStore';
@@ -134,6 +139,8 @@ export async function POST(req: Request) {
           installExtractedAt: servers.installExtractedAt,
           installCommand: servers.installCommand,
           installPackage: servers.installPackage,
+          installSource: listingSignals.installSource,
+          setupSource: servers.setupSource,
           name: servers.name,
           description: servers.description,
           url: servers.url,
@@ -143,6 +150,7 @@ export async function POST(req: Request) {
           stdioVerifications,
           eq(stdioVerifications.serverId, servers.id),
         )
+        .leftJoin(listingSignals, eq(listingSignals.serverId, servers.id))
         .where(eq(servers.id, r.serverId))
         .limit(1);
 
@@ -269,6 +277,8 @@ export async function POST(req: Request) {
         currentPackage: prior.installPackage,
         failures: nextFailures,
         packageMissing: false,
+        installSource: prior.installSource,
+        setupSource: prior.setupSource,
       });
       if (!cheapVerdict.retire && cheapVerdict.reason === 'stale-result') {
         discardedStale++;
@@ -292,6 +302,8 @@ export async function POST(req: Request) {
         currentPackage: prior.installPackage,
         failures: nextFailures,
         packageMissing,
+        installSource: prior.installSource,
+        setupSource: prior.setupSource,
       });
       if (!verdict.retire) continue;
 
@@ -313,6 +325,7 @@ export async function POST(req: Request) {
             // we are deleting.
             isNull(servers.installExtractedAt),
             eq(servers.installPackage, prior.installPackage as string),
+            sql`NOT ${installProtectedSql}`,
           ),
         );
       // The guess is gone; the counter describes a value that no longer exists.

@@ -167,6 +167,7 @@ type RegistryInput = {
   description?: string;
   placeholder?: string;
   choices?: string[];
+  isSecret?: boolean;
   variables?: Record<string, { value?: string; default?: string } | undefined>;
 };
 
@@ -234,7 +235,12 @@ const PROXY_ENDPOINT_HOSTS = /(^|\.)smithery\.ai$/i;
 
 export const REGISTRY_BASE = 'https://registry.modelcontextprotocol.io';
 
-type ArgTokens = { tokens: string[]; needsInput: boolean };
+type ArgTokens = {
+  tokens: string[];
+  needsInput: boolean;
+  /** Per token: it came from a positional argument (not a flag or a flag's value). */
+  positional: boolean[];
+};
 
 /** A registry field as text: publishers' JSON is not validated, and one bad entry must not stop a run. */
 function text(v: unknown): string {
@@ -262,7 +268,7 @@ function resolveVariables(raw: string, input: RegistryInput): ArgTokens {
       return `<${name}>`;
     },
   );
-  return { tokens: [resolved], needsInput };
+  return { tokens: [resolved], needsInput, positional: [false] };
 }
 
 /** A named argument that says nothing about a value is a bare flag (`--mcp`). */
@@ -277,6 +283,37 @@ function isBareFlag(arg: RegistryArgument): boolean {
   );
 }
 
+/** Flags that never take a value, whatever the entry says about them. */
+const KNOWN_FLAGS = new Set(['-y', '--yes', '--stdio']);
+
+/**
+ * How publishers describe a switch (`--stdio`: "Run as a stdio MCP server",
+ * `-y`: "Auto-approve npx prompt"), as opposed to a value ("Path to…",
+ * "Workspace root the server may read").
+ */
+const SWITCH_DESCRIPTION =
+  /^(run|start|serve|speak|also|auto-?approve|enable|disable|use|skip|allow|launch|listen|expose|force)\b/i;
+
+/**
+ * A required named argument with no value of its own: a switch, or a value
+ * the user must supply? The schema has no flag type (a NamedArgument is
+ * `--flag={value}` and "the user may be prompted" when `value` is unset), so
+ * anything that describes a value (format, placeholder, valueHint, choices,
+ * secret, variables) expects one; a boolean, a known switch, or a
+ * description that reads as an action is a bare flag.
+ */
+function isRequiredSwitch(arg: RegistryArgument, name: string): boolean {
+  if (KNOWN_FLAGS.has(name) || text(arg.format) === 'boolean') return true;
+  const describesValue =
+    !!text(arg.format) ||
+    !!arg.placeholder ||
+    !!arg.valueHint ||
+    !!arg.choices?.length ||
+    !!arg.isSecret ||
+    Object.keys(arg.variables ?? {}).length > 0;
+  return !describesValue && SWITCH_DESCRIPTION.test(text(arg.description));
+}
+
 /**
  * One registry argument → command-line tokens. A named argument becomes
  * `--name value` (two tokens: what MCP clients build, and what every flag
@@ -284,33 +321,43 @@ function isBareFlag(arg: RegistryArgument): boolean {
  * one with no fixed value is left out, so the server's own default applies.
  */
 function argumentTokens(arg: RegistryArgument): ArgTokens {
-  const named = arg.type === 'named';
   const name = text(arg.name);
-  if (named && !name) return { tokens: [], needsInput: false };
+  // A "positional" given a flag name (`name: '--from', value: 'pkg'`) is
+  // meant as that flag; positionals have no name in the schema.
+  const named =
+    arg.type === 'named' || (arg.type === 'positional' && name.startsWith('-'));
+  const none = { tokens: [], needsInput: false, positional: [] };
+  if (named && !name) return none;
   // A positional argument always takes its place; a named one only when required.
   const raw =
     text(arg.value) || (arg.isRequired || !named ? text(arg.default) : '');
   if (raw) {
     const value = resolveVariables(raw, arg);
-    return {
-      tokens: named ? [name, ...value.tokens] : value.tokens,
-      needsInput: value.needsInput,
-    };
+    return named
+      ? {
+          tokens: [name, ...value.tokens],
+          needsInput: value.needsInput,
+          positional: [false, false],
+        }
+      : { ...value, positional: [true] };
   }
-  if (named && (name.includes('=') || isBareFlag(arg))) {
-    return { tokens: [name], needsInput: false };
-  }
-  if (!arg.isRequired) return { tokens: [], needsInput: false };
+  const flag = { tokens: [name], needsInput: false, positional: [false] };
+  if (named && (name.includes('=') || isBareFlag(arg))) return flag;
+  if (!arg.isRequired) return none;
+  if (named && isRequiredSwitch(arg, name)) return flag;
   const hint = `<${(text(arg.valueHint) || name || 'value').replace(/^-+/, '')}>`;
-  return { tokens: named ? [name, hint] : [hint], needsInput: true };
+  return named
+    ? { tokens: [name, hint], needsInput: true, positional: [false, false] }
+    : { tokens: [hint], needsInput: true, positional: [true] };
 }
 
 function argumentsTokens(args: RegistryArgument[] | undefined): ArgTokens {
-  const out: ArgTokens = { tokens: [], needsInput: false };
+  const out: ArgTokens = { tokens: [], needsInput: false, positional: [] };
   for (const arg of Array.isArray(args) ? args : []) {
     if (!arg || typeof arg !== 'object') continue;
     const t = argumentTokens(arg);
     out.tokens.push(...t.tokens);
+    out.positional.push(...t.positional);
     out.needsInput ||= t.needsInput;
   }
   return out;
@@ -323,12 +370,58 @@ const PACKAGE_NAMING_FLAGS: Record<'npx' | 'uvx', string[]> = {
 };
 
 /**
+ * Words publishers use as the package's subcommand (`uvx --from x[mcp] x mcp`),
+ * never as the name of an executable.
+ */
+const SUBCOMMAND_WORDS = new Set([
+  'mcp',
+  'serve',
+  'server',
+  'stdio',
+  'run',
+  'start',
+]);
+
+/** `--from spec` / `--from=spec` / `-p spec` in the runtime tokens: where it is and what it names. */
+function packageSpec(
+  tokens: string[],
+  command: 'npx' | 'uvx',
+): { start: number; end: number; spec: string } | null {
+  for (let i = 0; i < tokens.length; i++) {
+    for (const f of PACKAGE_NAMING_FLAGS[command]) {
+      if (tokens[i] === f && i + 1 < tokens.length) {
+        return { start: i, end: i + 2, spec: tokens[i + 1] };
+      }
+      if (tokens[i].startsWith(`${f}=`)) {
+        return { start: i, end: i + 1, spec: tokens[i].slice(f.length + 1) };
+      }
+    }
+  }
+  return null;
+}
+
+const samePackage = (a: string, b: string) =>
+  a.replace(/(?<=.)(@|==)[^/@\s]*$/, '').toLowerCase() === b.toLowerCase();
+
+/**
  * The command a registry package declares, the way MCP clients assemble it:
  * runner, `runtimeArguments`, the package, then `packageArguments`
  * (`uvx aifordable-runner-mcp serve`). Runtime arguments only apply to the
  * runtime they were written for; when `runtimeHint` names another one
  * (`python -m …`), or they are not options at all, they are dropped and the
  * result is marked inexact.
+ *
+ * Publishers also put the package in runtimeArguments themselves, two ways,
+ * and it is never written twice:
+ *  - as a positional (`uvx --prerelease allow basic-memory mcp`): it stays
+ *    where they put it.
+ *  - with `--from spec` / `-p spec`. Then the next token is the executable to
+ *    run. When the runtime arguments name it (`--from x[mcp] x-mcp`), or the
+ *    package arguments open with it (`-p @v/cli` + `vg serve`), that is the
+ *    command. When nothing does, or the package arguments open with a flag or
+ *    a subcommand (`--from searchts[mcp]` + `mcp serve`), uvx gets the
+ *    package's own executable (`searchts`), and npx, which would look for a
+ *    bin named like the scoped package, runs the spec directly instead.
  */
 function registryPackageInstall(pkg: RegistryPackage): {
   command: 'npx' | 'uvx';
@@ -348,26 +441,78 @@ function registryPackageInstall(pkg: RegistryPackage): {
   const runtimeApplies =
     (!hint || hint === command) &&
     (declared.tokens.length === 0 || declared.tokens[0].startsWith('-'));
-  const runtime = runtimeApplies ? declared : { tokens: [], needsInput: false };
-  const own = argumentsTokens(pkg.packageArguments);
-  const namesPackage = runtime.tokens.some((t) =>
-    PACKAGE_NAMING_FLAGS[command].some((f) => t === f || t.startsWith(`${f}=`)),
+  let runtime = runtimeApplies
+    ? declared
+    : { tokens: [], needsInput: false, positional: [] };
+  let own = argumentsTokens(pkg.packageArguments);
+  // `--from spec exe` written as packageArguments is a runtime option in the
+  // wrong list (`uvx pkg --from pkg exe` would not run): moved before it.
+  let moved = false;
+  if (
+    !packageSpec(runtime.tokens, command) &&
+    packageSpec(own.tokens, command)?.start === 0
+  ) {
+    runtime = {
+      tokens: [...runtime.tokens, ...own.tokens],
+      needsInput: runtime.needsInput || own.needsInput,
+      positional: [...runtime.positional, ...own.positional],
+    };
+    own = { tokens: [], needsInput: false, positional: [] };
+    moved = true;
+  }
+  const spec = packageSpec(runtime.tokens, command);
+  let runtimeTokens = runtime.tokens;
+  let packageTokens = [identifier];
+  const placed = runtime.tokens.some(
+    (t, i) =>
+      runtime.positional[i] &&
+      !(spec && i === spec.end - 1) &&
+      samePackage(t, identifier),
   );
+  const last = runtime.tokens[runtime.tokens.length - 1];
+  if (placed) {
+    packageTokens = [];
+  } else if (last && PACKAGE_NAMING_FLAGS[command].includes(last)) {
+    // A trailing `-p` is waiting for the package (`-p other -p` + pkg + bin).
+  } else if (spec) {
+    const exeNamed =
+      runtime.tokens.some(
+        (t, i) => i >= spec.end && runtime.positional[i] && !t.startsWith('-'),
+      ) ||
+      (own.tokens.length > 0 &&
+        !own.tokens[0].startsWith('-') &&
+        !SUBCOMMAND_WORDS.has(own.tokens[0].toLowerCase()));
+    if (exeNamed) packageTokens = [];
+    else if (command === 'npx' || spec.spec === identifier) {
+      // npx runs the spec's default bin; `uvx --from pkg pkg` is `uvx pkg`.
+      runtimeTokens = [
+        ...runtime.tokens.slice(0, spec.start),
+        ...runtime.tokens.slice(spec.end),
+      ];
+      packageTokens = [spec.spec];
+    }
+  } else if (own.positional[0] && samePackage(own.tokens[0], identifier)) {
+    // The package arguments open with the package itself (`npx -y pkg pkg`).
+    packageTokens = [];
+  }
   const autoYes =
-    command === 'npx' &&
-    !runtime.tokens.some((t) => t === '-y' || t === '--yes')
+    command === 'npx' && !runtimeTokens.some((t) => t === '-y' || t === '--yes')
       ? ['-y']
       : [];
+  const args = [...autoYes, ...runtimeTokens, ...packageTokens, ...own.tokens];
+  // `uvx --from pkg pkg` is `uvx pkg`.
+  const self = args.findIndex(
+    (t, i) =>
+      t === '--from' &&
+      args[i + 1] === identifier &&
+      args[i + 2] === identifier,
+  );
+  if (command === 'uvx' && self >= 0) args.splice(self, 2);
   return {
     command,
-    args: [
-      ...autoYes,
-      ...runtime.tokens,
-      ...(namesPackage ? [] : [identifier]),
-      ...own.tokens,
-    ],
+    args,
     needsInput: runtime.needsInput || own.needsInput,
-    inexact: !runtimeApplies && declared.tokens.length > 0,
+    inexact: moved || (!runtimeApplies && declared.tokens.length > 0),
   };
 }
 

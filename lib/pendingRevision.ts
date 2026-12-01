@@ -4,6 +4,7 @@
  * compatibleClients, suggestedInstallArgs).
  */
 
+import { personInstallColumns } from './installSource';
 import { setupStepsEditPatch } from './setupSteps';
 
 type EditableFieldValue = string | string[];
@@ -155,6 +156,12 @@ export function parsePendingRevision(
 export function pendingRevisionToDbPatch(
   proposed: Partial<EditableServerFields>,
   now: Date = new Date(),
+  /** The live row. With it, an install command edit also sets the install. */
+  live?: {
+    suggestedInstallCommand?: string | null;
+    suggestedInstallArgs?: string | null;
+    installSource?: string | null;
+  },
 ): Record<string, string | Date | null> {
   const patch: Record<string, string | Date | null> = {};
   for (const [key, value] of Object.entries(proposed) as [
@@ -190,6 +197,28 @@ export function pendingRevisionToDbPatch(
       patch.setupNote = null;
       patch.setupSourceUrl = null;
     }
+  }
+  // The owner's command used to be only a hint, used when nothing better was
+  // cached, so a README or LLM pick kept outranking the command the owner
+  // runs. Approved, it becomes the install, stamped 'owner' so no automated
+  // pass replaces it (lib/installSource.ts). Clearing it hands the install
+  // back to those passes.
+  if (
+    live &&
+    ('suggestedInstallCommand' in proposed ||
+      'suggestedInstallArgs' in proposed)
+  ) {
+    const install = personInstallColumns(
+      'suggestedInstallCommand' in patch
+        ? (patch.suggestedInstallCommand as string | null)
+        : live.suggestedInstallCommand,
+      'suggestedInstallArgs' in patch
+        ? (patch.suggestedInstallArgs as string | null)
+        : live.suggestedInstallArgs,
+      'owner',
+    );
+    if (install) Object.assign(patch, install);
+    else if (live.installSource === 'owner') patch.installSource = null;
   }
   return patch;
 }

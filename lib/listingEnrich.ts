@@ -19,6 +19,7 @@ import {
   resolveInstallFromText,
   toCachedInstallFields,
 } from './installConfig';
+import { type InstallSource, installSourceOfResolved } from './installSource';
 import { isPlaceholderHost, isPlaceholderUrl } from './placeholderUrl';
 import { parseGithubUrl } from './repoUrl';
 import { isSafeSubmissionUrl } from './urlSafety';
@@ -128,13 +129,17 @@ export function resolveInstallFromSignals(input: {
   url: string;
   description: string;
   readme: string | null;
-}): ReturnType<typeof toCachedInstallFields> | null {
+}):
+  | (NonNullable<ReturnType<typeof toCachedInstallFields>> & {
+      installSource: InstallSource;
+    })
+  | null {
   if (input.readme) {
     const fromReadme = resolveInstallFromText(input.readme, input);
     // A README hint that isn't persistable (a "remote" URL that isn't endpoint-shaped)
     // falls through to the deterministic resolve rather than ending the search here.
     const cacheable = fromReadme ? toCachedInstallFields(fromReadme) : null;
-    if (cacheable) return cacheable;
+    if (cacheable) return { ...cacheable, installSource: 'readme' };
   }
   const resolved = resolveInstallConfig({
     id: input.id,
@@ -145,7 +150,10 @@ export function resolveInstallFromSignals(input: {
   if (resolved.confidence === 'low' && resolved.source === 'heuristic') {
     return null;
   }
-  return toCachedInstallFields(resolved);
+  const fields = toCachedInstallFields(resolved);
+  return fields
+    ? { ...fields, installSource: installSourceOfResolved(resolved.source) }
+    : null;
 }
 
 export async function fetchGithubRepo(

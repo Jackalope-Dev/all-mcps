@@ -29,6 +29,11 @@ import {
   toCachedInstallFields,
 } from '../../../../lib/installConfig';
 import {
+  type InstallSource,
+  installSourceOfResolved,
+  mayReplaceInstall,
+} from '../../../../lib/installSource';
+import {
   fetchListingReadme,
   isCatalogReadme,
   parseGithubUrl,
@@ -188,6 +193,7 @@ async function selectDueListings(db: Db, now: Date) {
       endpointRetryAt: listingSignals.endpointRetryAt,
       endpointBlockedReason: listingSignals.endpointBlockedReason,
       endpointBackoffUrl: listingSignals.endpointBackoffUrl,
+      installSource: listingSignals.installSource,
     })
     .from(servers)
     .leftJoin(listingSignals, eq(listingSignals.serverId, servers.id))
@@ -527,11 +533,19 @@ async function checkListing(
   // cannot tell a debugging CLI or an installer CLI from the server itself, so
   // without this guard it reinstated exactly the guesses the LLM had rejected.
   let installFields: ReturnType<typeof toCachedInstallFields> | null = null;
+  let installFieldsSource: InstallSource | null = null;
   let installHintUpdated = false;
+  // A README parse never replaces (or clears) an install the registry, the
+  // owner or an admin wrote (lib/installSource.ts).
+  const installReplaceable = mayReplaceInstall(server, 'readme');
   // An unchanged README is not read this pass, so there is nothing new to
   // resolve from: keep the install we already have rather than recompute it
   // from the name and description alone.
-  if (!server.installExtractedAt && (readmeText || !server.installKind)) {
+  if (
+    installReplaceable &&
+    !server.installExtractedAt &&
+    (readmeText || !server.installKind)
+  ) {
     const fromReadme = readmeText
       ? resolveInstallFromText(readmeText, {
           id: server.id,
@@ -544,6 +558,7 @@ async function checkListing(
     installFields = fromReadme ? toCachedInstallFields(fromReadme) : null;
     if (installFields) {
       installHintUpdated = true;
+      installFieldsSource = 'readme';
     } else {
       const resolved = resolveInstallConfig({
         id: server.id,
@@ -556,7 +571,10 @@ async function checkListing(
       // package's downloads and registry status.
       if (resolved.source !== 'heuristic') {
         installFields = toCachedInstallFields(resolved);
-        if (installFields) installHintUpdated = true;
+        if (installFields) {
+          installHintUpdated = true;
+          installFieldsSource = installSourceOfResolved(resolved.source);
+        }
       }
     }
   }
@@ -628,7 +646,7 @@ async function checkListing(
         now.getTime() - new Date(server.remoteEndpointCheckedAt).getTime() >=
           ENDPOINT_CONFIRM_MS;
       remoteEndpointHealthy = false;
-      if (failedBefore && !server.ownerUserId) {
+      if (failedBefore && !server.ownerUserId && installReplaceable) {
         const probe = await probeRemoteEndpoint(cachedEndpoint);
         if (probe.verdict === 'not-mcp') {
           installFields = null;
@@ -706,6 +724,15 @@ async function checkListing(
             : {}),
       })
       .where(eq(servers.id, server.id)),
+    // Who wrote the install, beside it in the same batch (servers is at D1's
+    // column cap, so it lives in listing_signals).
+    ...(installFields || clearInstallFields
+      ? [
+          upsertSignals(db, server.id, {
+            installSource: installFields ? installFieldsSource : null,
+          }),
+        ]
+      : []),
   ];
 
   const backoffWrite =

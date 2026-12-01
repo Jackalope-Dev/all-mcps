@@ -7,6 +7,7 @@ import { cleanListingDescription } from '../description';
 import { parseServerName } from '../displayName';
 import { isGenericListingName } from '../genericName';
 import { toCachedInstallFields } from '../installConfig';
+import type { InstallSource } from '../installSource';
 import { fetchGithubRepo, parseGithubUrl } from '../listingEnrich';
 import { buildListingSlug } from '../listingIntake';
 import { alignListings } from '../listingReview';
@@ -288,7 +289,16 @@ export function newListingInstallColumns(c: IngestCandidate, now: Date) {
     source: 'submitted',
   });
   if (!install) return null;
-  if (!c.localHttp || c.remoteEndpointUrl) return install;
+  const declared = {
+    ...install,
+    // The registry entry is the publisher's declaration: later README and LLM
+    // picks may not replace it (lib/installSource.ts). An npm hit only names
+    // the package; the runner and args around it are our guess.
+    installSource: (c.source === 'official-registry'
+      ? 'registry'
+      : 'heuristic') satisfies InstallSource,
+  };
+  if (!c.localHttp || c.remoteEndpointUrl) return declared;
 
   const transport = TRANSPORT_NAMES[c.localHttp.type];
   const url = c.localHttp.url;
@@ -306,7 +316,7 @@ export function newListingInstallColumns(c: IngestCandidate, now: Date) {
     .join(' ')
     .slice(0, 400);
   return {
-    ...install,
+    ...declared,
     setupSteps: serializeSetupSteps([
       {
         label: 'Start the server',
@@ -397,7 +407,9 @@ export async function ingestCandidates(
       if (classified.fromJev) category = classified.category;
     }
 
-    const install = newListingInstallColumns(checked, opts.now);
+    // install_source goes to listing_signals (servers is at D1's column cap).
+    const { installSource, ...install } =
+      newListingInstallColumns(checked, opts.now) ?? {};
     const remoteEndpointUrl =
       checked.remoteEndpointUrl &&
       isSafeSubmissionUrl(checked.remoteEndpointUrl)
@@ -432,7 +444,7 @@ export async function ingestCandidates(
         githubStars: checked.githubStars ?? null,
         remoteEndpointUrl,
         createdAt: opts.now,
-        ...(install ?? {}),
+        ...install,
       });
     } catch (err) {
       // A concurrent run took the id, or a constraint we did not foresee:
@@ -446,6 +458,7 @@ export async function ingestCandidates(
     // repoStatus before it decides, and pending rows get no health checks.
     await upsertSignals(db, id, {
       discoveredVia: checked.source,
+      ...(installSource ? { installSource } : {}),
       ...(source.status !== 'unknown'
         ? {
             repoStatus: source.status,

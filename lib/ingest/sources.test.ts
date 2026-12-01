@@ -437,6 +437,251 @@ describe('registry package arguments and transport', () => {
     expect(misplaced?.installInexact).toBe(true);
   });
 
+  it('runs the package after `uvx --from spec` unless an executable is named', () => {
+    const fromSpec = (
+      packageArguments: unknown[],
+      extraRuntime: unknown[] = [],
+    ) =>
+      entry({
+        registryType: 'pypi',
+        identifier: 'widgets',
+        runtimeHint: 'uvx',
+        runtimeArguments: [
+          {
+            type: 'named',
+            name: '--from',
+            value: 'widgets[mcp]',
+            isRequired: true,
+          },
+          ...extraRuntime,
+        ],
+        packageArguments,
+      })?.installArgs;
+    // A subcommand is not an executable: the package's own one runs it.
+    expect(
+      fromSpec([
+        { type: 'positional', value: 'mcp', isRequired: true },
+        { type: 'positional', value: 'serve', isRequired: true },
+      ]),
+    ).toEqual(['--from', 'widgets[mcp]', 'widgets', 'mcp', 'serve']);
+    expect(fromSpec([{ type: 'named', name: '--mcp' }])).toEqual([
+      '--from',
+      'widgets[mcp]',
+      'widgets',
+      '--mcp',
+    ]);
+    expect(fromSpec([])).toEqual(['--from', 'widgets[mcp]', 'widgets']);
+    // The publisher named the executable: in the package arguments…
+    expect(fromSpec([{ type: 'positional', value: 'widgets-mcp' }])).toEqual([
+      '--from',
+      'widgets[mcp]',
+      'widgets-mcp',
+    ]);
+    // …or right after the spec.
+    expect(
+      fromSpec([], [{ type: 'positional', value: 'widgets-mcp' }]),
+    ).toEqual(['--from', 'widgets[mcp]', 'widgets-mcp']);
+  });
+
+  it('runs an npm `-p spec` directly when no bin is named', () => {
+    const npmSpec = (packageArguments: unknown[]) =>
+      entry({
+        registryType: 'npm',
+        identifier: '@acme/cli',
+        runtimeHint: 'npx',
+        runtimeArguments: [
+          { type: 'named', name: '-y' },
+          { type: 'named', name: '-p', value: '@acme/cli@1.2.0' },
+        ],
+        packageArguments,
+      })?.installArgs;
+    expect(
+      npmSpec([
+        { type: 'positional', value: 'acme' },
+        { type: 'positional', value: 'serve' },
+      ]),
+    ).toEqual(['-y', '-p', '@acme/cli@1.2.0', 'acme', 'serve']);
+    expect(npmSpec([{ type: 'positional', value: 'mcp' }])).toEqual([
+      '-y',
+      '@acme/cli@1.2.0',
+      'mcp',
+    ]);
+  });
+
+  it('never repeats a package the runtime arguments already hold', () => {
+    expect(
+      entry({
+        registryType: 'pypi',
+        identifier: 'widgets',
+        runtimeHint: 'uvx',
+        runtimeArguments: [
+          { type: 'named', name: '--prerelease', value: 'allow' },
+          { type: 'positional', value: 'widgets' },
+          { type: 'positional', value: 'mcp' },
+        ],
+      })?.installArgs,
+    ).toEqual(['--prerelease', 'allow', 'widgets', 'mcp']);
+    expect(
+      entry({
+        registryType: 'npm',
+        identifier: '@acme/widgets',
+        runtimeHint: 'npx',
+        runtimeArguments: [
+          {
+            type: 'named',
+            name: '-y',
+            isRequired: true,
+            description: 'Auto-approve npx prompt',
+          },
+          {
+            type: 'positional',
+            value: '@acme/widgets',
+            isRequired: true,
+            description: 'Package name',
+          },
+        ],
+      })?.installArgs,
+    ).toEqual(['-y', '@acme/widgets']);
+  });
+
+  it('reads registry entries that put runtime options in the wrong place', () => {
+    const pypi = (over: Record<string, unknown>) =>
+      entry({
+        registryType: 'pypi',
+        identifier: 'widgets',
+        runtimeHint: 'uvx',
+        ...over,
+      });
+    // Options for uvx itself after the spec still need the executable.
+    expect(
+      pypi({
+        runtimeArguments: [
+          { type: 'named', name: '--from', value: 'widgets[mcp]==1.0' },
+          {
+            type: 'named',
+            name: '--exclude-newer',
+            value: '2026-11-28T00:00:00Z',
+          },
+        ],
+        packageArguments: [{ type: 'positional', value: 'widgets-mcp' }],
+      })?.installArgs,
+    ).toEqual([
+      '--from',
+      'widgets[mcp]==1.0',
+      '--exclude-newer',
+      '2026-11-28T00:00:00Z',
+      'widgets-mcp',
+    ]);
+    // `--from` in packageArguments, even written as a named positional.
+    const misplaced = pypi({
+      packageArguments: [
+        { type: 'positional', name: '--from', value: 'widgets' },
+        { type: 'positional', name: 'widgets-mcp', value: 'widgets-mcp' },
+      ],
+    });
+    expect(misplaced?.installArgs).toEqual([
+      '--from',
+      'widgets',
+      'widgets-mcp',
+    ]);
+    expect(misplaced?.installInexact).toBe(true);
+    // `--from pkg` naming nothing but the package is just the package.
+    expect(
+      pypi({
+        runtimeArguments: [{ type: 'named', name: '--from', value: 'widgets' }],
+      })?.installArgs,
+    ).toEqual(['widgets']);
+    expect(
+      pypi({
+        runtimeArguments: [{ type: 'named', name: '--from', value: 'widgets' }],
+        packageArguments: [{ type: 'positional', value: 'widgets' }],
+      })?.installArgs,
+    ).toEqual(['widgets']);
+    // A trailing `-p` takes the package, and the bin follows.
+    expect(
+      entry({
+        registryType: 'npm',
+        identifier: 'widgets-plugin',
+        runtimeHint: 'npx',
+        runtimeArguments: [
+          { type: 'positional', value: '-y' },
+          { type: 'positional', value: '-p' },
+          { type: 'positional', value: '@acme/parser' },
+          { type: 'positional', value: '-p' },
+        ],
+        packageArguments: [{ type: 'positional', value: 'widgets-mcp' }],
+      })?.installArgs,
+    ).toEqual([
+      '-y',
+      '-p',
+      '@acme/parser',
+      '-p',
+      'widgets-plugin',
+      'widgets-mcp',
+    ]);
+    // Package arguments that open with the package itself.
+    expect(
+      entry({
+        registryType: 'npm',
+        identifier: 'widgets',
+        runtimeHint: 'npx',
+        packageArguments: [{ type: 'positional', value: 'widgets' }],
+      })?.installArgs,
+    ).toEqual(['-y', 'widgets']);
+  });
+
+  it('tells a required switch from a required value', () => {
+    const c = entry({
+      registryType: 'npm',
+      identifier: '@acme/widgets',
+      packageArguments: [
+        {
+          type: 'named',
+          name: '--stdio',
+          isRequired: true,
+          description:
+            'Speak MCP over stdin/stdout rather than binding a port.',
+        },
+        {
+          type: 'named',
+          name: '--mcp',
+          isRequired: true,
+          description: 'Run the CLI as an MCP server over stdio.',
+        },
+        {
+          type: 'named',
+          name: '--verbose',
+          isRequired: true,
+          format: 'boolean',
+        },
+        {
+          type: 'named',
+          name: '--root',
+          isRequired: true,
+          description: 'Workspace root the server may read',
+        },
+        {
+          type: 'named',
+          name: '--key',
+          isRequired: true,
+          isSecret: true,
+          description: 'Run with this API key',
+        },
+      ],
+    });
+    expect(c?.installArgs).toEqual([
+      '-y',
+      '@acme/widgets',
+      '--stdio',
+      '--mcp',
+      '--verbose',
+      '--root',
+      '<root>',
+      '--key',
+      '<key>',
+    ]);
+  });
+
   it('keeps a local Streamable HTTP package as a local server, never an endpoint', () => {
     // Runner MCP's server.json, Dec 2026.
     const c = entry({

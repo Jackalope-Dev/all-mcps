@@ -317,6 +317,13 @@ describe('install claim', () => {
   beforeAll(() => {
     createServersTable(installDb);
     installDb.exec(
+      `CREATE TABLE listing_signals (${getTableConfig(listingSignals)
+        .columns.map((c) =>
+          c.name === 'server_id' ? 'server_id TEXT PRIMARY KEY' : c.name,
+        )
+        .join(', ')})`,
+    );
+    installDb.exec(
       'CREATE INDEX idx_servers_status_popularity ON servers (status, views, copies, upvotes)',
     );
     // No engagement and inserted first: ties go newest-first (rowid desc),
@@ -341,6 +348,12 @@ describe('install claim', () => {
     });
     // Never eligible.
     insert({ id: 'flagged', views: 999, staleFlaggedAt: nowSec });
+    // The registry's or owner's install: no pick could replace it.
+    insert({ id: 'registry', views: 999, aiDoc: 'doc' });
+    insert({ id: 'owner', views: 999, aiDoc: 'doc' });
+    installDb.exec(
+      "INSERT INTO listing_signals (server_id, install_source) VALUES ('registry', 'registry'), ('owner', 'owner')",
+    );
     insert({ id: 'pending', views: 999, status: 'pending' });
     insert({ id: 'thin', views: 999, aiDoc: '' });
     insert({

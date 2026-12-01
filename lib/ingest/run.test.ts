@@ -111,7 +111,17 @@ describe('newListingInstallColumns', () => {
       installArgs: '["weather-mcp","serve"]',
       installPackage: 'weather-mcp',
       installConfidence: 'high',
+      installSource: 'registry',
     });
+  });
+
+  it('marks an npm hit as our guess, not a declaration', () => {
+    expect(
+      newListingInstallColumns(
+        c({ source: 'npm', installCommand: 'npx', installPackage: '@a/w' }),
+        now,
+      )?.installSource,
+    ).toBe('heuristic');
   });
 
   it('keeps the bare package default when no args were declared', () => {
@@ -160,6 +170,7 @@ describe('newListingInstallColumns', () => {
       installArgs: '["aifordable-runner-mcp","serve"]',
       // Low keeps it out of every generated config (isUnverifiedInstall).
       installConfidence: 'low',
+      installSource: 'registry',
       setupSteps:
         '[{"label":"Start the server","command":"uvx aifordable-runner-mcp serve"}]',
       setupSource: 'extracted',

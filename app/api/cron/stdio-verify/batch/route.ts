@@ -20,6 +20,7 @@ import {
   parseArgsJson,
   withSubmittedTrailingArgs,
 } from '../../../../../lib/installConfig';
+import { installProtectedSql } from '../../../../../lib/installSourceSql';
 
 /**
  * Hands the E2B stdio verification run (GitHub Actions runner — E2B's SDK
@@ -205,7 +206,9 @@ export async function POST(req: Request) {
         // first; flagged ones still get a run, since a successful one is how
         // an 'install-broken' or 'abandoned' flag clears before removal.
         sql`CASE WHEN ${servers.staleFlaggedAt} IS NULL THEN 0 ELSE 1 END`,
-        sql`CASE WHEN ${servers.installExtractedAt} IS NULL THEN 1 ELSE 0 END`,
+        // A registry, owner or admin install is a declaration, not a guess:
+        // it is tested with the confirmed tier (lib/installSource.ts).
+        sql`CASE WHEN ${servers.installExtractedAt} IS NULL AND NOT ${installProtectedSql} THEN 1 ELSE 0 END`,
         // A claimed listing's owner is watching its "does it start" note and
         // fixing what it says; behind thousands of untested rows by views, a
         // new listing's retest after a fix waited weeks. Claimed rows are few.

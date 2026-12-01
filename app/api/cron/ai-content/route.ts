@@ -32,6 +32,12 @@ import { isCronAuthorized } from '../../../../lib/cronAuth';
 import { cleanListingDescription } from '../../../../lib/description';
 import { getGithubToken } from '../../../../lib/githubAuth';
 import { installCacheFromSubmission } from '../../../../lib/installConfig';
+import { mayReplaceInstall } from '../../../../lib/installSource';
+import {
+  installProtectedSql,
+  installSourceColumn,
+  updateServerAndInstallSource,
+} from '../../../../lib/installSourceSql';
 import {
   fetchGithubReadme,
   parseGithubUrl,
@@ -51,7 +57,6 @@ import {
   runsBarePackage,
 } from '../../../../lib/packageRegistry';
 import { parseServerTools } from '../../../../lib/servers';
-import { installSetByPerson } from '../../../../lib/setupSteps';
 import { upsertSignals } from '../../../../lib/signalStore';
 import { classifyTags } from '../../../../lib/tagClassifier';
 
@@ -120,15 +125,19 @@ async function submittedOrClearedInstall(
     .from(servers)
     .where(eq(servers.id, id))
     .limit(1);
-  return (
-    installCacheFromSubmission(row?.command, row?.args) ?? {
-      installKind: null,
-      installCommand: null,
-      installArgs: null,
-      installPackage: null,
-      installConfidence: null,
-    }
-  );
+  const submitted = installCacheFromSubmission(row?.command, row?.args);
+  // A submitter's unchecked suggestion ranks with the automated picks: an
+  // owner's own command arrives through an approved revision instead.
+  return submitted
+    ? { ...submitted, installSource: 'heuristic' as const }
+    : {
+        installKind: null,
+        installCommand: null,
+        installArgs: null,
+        installPackage: null,
+        installConfidence: null,
+        installSource: null,
+      };
 }
 
 async function markWriteupSkipped(
@@ -157,6 +166,10 @@ type ClaimedRow = {
   remoteEndpointUrl?: string | null;
   /** Who wrote the setup steps; an owner's or admin's install is kept. */
   setupSource?: string | null;
+  /** Who wrote the install (lib/installSource.ts); a registry, owner or admin install is kept. */
+  installSource?: string | null;
+  installKind?: string | null;
+  installCommand?: string | null;
   previousEnrichedAt?: Date | null;
   /** Claimed because its source changed (pass 1): failures back off. */
   changed?: boolean;
@@ -202,6 +215,9 @@ function toReclaimed(c: {
   tools: string | null;
   remoteEndpointUrl?: string | null;
   setupSource?: string | null;
+  installSource?: string | null;
+  installKind?: string | null;
+  installCommand?: string | null;
   aiEnrichedAt: Date | null;
 }): ClaimedRow {
   return {
@@ -213,6 +229,9 @@ function toReclaimed(c: {
     tools: c.tools,
     remoteEndpointUrl: c.remoteEndpointUrl,
     setupSource: c.setupSource,
+    installSource: c.installSource,
+    installKind: c.installKind,
+    installCommand: c.installCommand,
     previousEnrichedAt: c.aiEnrichedAt,
     pass: 'writeup',
   };
@@ -285,6 +304,9 @@ export async function POST(req: Request) {
               tools: servers.tools,
               remoteEndpointUrl: servers.remoteEndpointUrl,
               setupSource: servers.setupSource,
+              installSource: installSourceColumn,
+              installKind: servers.installKind,
+              installCommand: servers.installCommand,
             })) as Omit<ClaimedRow, 'pass'>[])
         : [];
 
@@ -481,15 +503,17 @@ export async function POST(req: Request) {
           continue;
         }
         if ('hint' in r && r.server.pass === 'install') {
-          const cached = installSetByPerson(r.server.setupSource)
+          // installDueWhere already skips protected rows; checking here too
+          // keeps every install write behind the one rule.
+          const cached = !mayReplaceInstall(r.server, 'llm')
             ? {}
             : r.hint
-              ? installHintToCache(r.hint)
+              ? { ...installHintToCache(r.hint), installSource: 'llm' as const }
               : await submittedOrClearedInstall(db, r.server.id);
-          await db
-            .update(servers)
-            .set({ ...cached, installExtractedAt: claimTime })
-            .where(eq(servers.id, r.server.id));
+          await updateServerAndInstallSource(db, r.server.id, {
+            ...cached,
+            installExtractedAt: claimTime,
+          });
           stats.installPicked++;
           keep.add(r.server.id);
           continue;
@@ -564,11 +588,13 @@ export async function POST(req: Request) {
               r.server.url,
             ));
           const install = cached || (llmInstallForeign ? null : llmInstall);
-          if (installSetByPerson(r.server.setupSource)) {
-            // Keep the owner's or admin's install alongside their steps.
+          if (!mayReplaceInstall(r.server, 'llm')) {
+            // Keep the registry's, owner's or admin's install
+            // (lib/installSource.ts).
           } else if (cached) {
-            Object.assign(updatePayload, cached);
+            Object.assign(updatePayload, cached, { installSource: 'llm' });
           } else if (install && 'kind' in install) {
+            updatePayload.installSource = 'llm';
             updatePayload.installKind = install.kind;
             updatePayload.installCommand =
               install.kind === 'stdio' ? (install.command ?? null) : null;
@@ -597,15 +623,16 @@ export async function POST(req: Request) {
             aiSummary: o.content.summary,
             aiOverview: o.content.overview,
             tools: r.server.tools,
-            installKind: updatePayload.installKind as string | null,
-            installCommand: updatePayload.installCommand as string | null,
+            installKind: ('installKind' in updatePayload
+              ? updatePayload.installKind
+              : r.server.installKind) as string | null,
+            installCommand: ('installCommand' in updatePayload
+              ? updatePayload.installCommand
+              : r.server.installCommand) as string | null,
           });
           if (tags) updatePayload.tags = JSON.stringify(tags);
 
-          await db
-            .update(servers)
-            .set(updatePayload as any)
-            .where(eq(servers.id, r.server.id));
+          await updateServerAndInstallSource(db, r.server.id, updatePayload);
           stats.enriched++;
           keep.add(r.server.id);
         } else if (o?.status === 'skip' && o.reason === 'empty') {
@@ -722,7 +749,13 @@ export async function POST(req: Request) {
     const [{ installRemaining }] = await db
       .select({ installRemaining: sql<number>`count(*)` })
       .from(servers)
-      .where(and(servableWhere, isNull(servers.installExtractedAt)));
+      .where(
+        and(
+          servableWhere,
+          isNull(servers.installExtractedAt),
+          sql`NOT ${installProtectedSql}`,
+        ),
+      );
 
     const [{ docRemaining }] = await db
       .select({ docRemaining: sql<number>`count(*)` })

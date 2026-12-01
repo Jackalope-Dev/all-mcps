@@ -9,6 +9,9 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
+// D1 caps a table at 100 columns and servers is at the limit (an ALTER that
+// adds one fails with "too many columns"). Per-listing state that does not
+// need to live on the row goes in listing_signals (db/schemaLimits.test.ts).
 export const servers = sqliteTable(
   'servers',
   {
@@ -795,6 +798,15 @@ export const listingSignals = sqliteTable(
     endpointBlockedReason: text('endpoint_blocked_reason'),
     /** The endpoint URL this state was earned by. A different URL starts fresh. */
     endpointBackoffUrl: text('endpoint_backoff_url'),
+    /**
+     * Who wrote servers.install_*: registry | owner | admin | readme | llm |
+     * heuristic; null (or no row) = written before this was tracked. Decides
+     * which writer may replace them (lib/installSource.ts): an automated README
+     * or LLM pick never replaces the publisher's registry declaration, an
+     * owner's approved command or an admin's. Lives here because servers is
+     * at D1's 100-column limit.
+     */
+    installSource: text('install_source'),
   },
   (table) => ({
     staleCheckedIdx: index('idx_listing_signals_stale_checked').on(
