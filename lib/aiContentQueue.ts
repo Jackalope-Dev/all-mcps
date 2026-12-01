@@ -138,6 +138,7 @@ const claimColumns = {
   category: servers.category,
   tools: servers.tools,
   remoteEndpointUrl: servers.remoteEndpointUrl,
+  setupSource: servers.setupSource,
   aiEnrichedAt: servers.aiEnrichedAt,
 };
 
@@ -444,6 +445,7 @@ export async function claimInstallIds(
         category: servers.category,
         tools: servers.tools,
         remoteEndpointUrl: servers.remoteEndpointUrl,
+        setupSource: servers.setupSource,
       });
     claimed.push(...rows);
   }

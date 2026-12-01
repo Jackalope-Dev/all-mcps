@@ -574,6 +574,16 @@ export function setupStepsMarkdown(server: {
 }
 
 /**
+ * Whether a person (owner or admin) wrote the listing's setup steps. Their
+ * install columns go with those steps (Runner MCP: a local HTTP server, kept at
+ * low confidence so the steps show instead of a generated config), so the
+ * writeup pass must not replace them with its own pick.
+ */
+export function installSetByPerson(setupSource: string | null | undefined) {
+  return setupSource === 'owner' || setupSource === 'admin';
+}
+
+/**
  * Column values for an owner's or admin's setup-steps edit. Saving steps
  * marks them as theirs (extraction skips them); clearing the steps hands the
  * listing back to extraction on its next pass.
