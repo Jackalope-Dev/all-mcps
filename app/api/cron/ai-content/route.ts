@@ -461,7 +461,9 @@ export async function POST(req: Request) {
           const updatePayload: Record<string, unknown> = {};
           if (fields.pricingModel)
             updatePayload.pricingModel = fields.pricingModel;
-          if (fields.authType) updatePayload.authType = fields.authType;
+          // Fill only: an auth type set by hand outlasts the model's guess.
+          if (fields.authType)
+            updatePayload.authType = sql`COALESCE(${servers.authType}, ${fields.authType})`;
           if (
             fields.category &&
             r.server.category === DEFAULT_SUBMIT_CATEGORY
@@ -521,9 +523,12 @@ export async function POST(req: Request) {
             updatePayload.pricingModel = fields.pricingModel;
           else if (o.content.pricingModel)
             updatePayload.pricingModel = o.content.pricingModel;
-          if (fields?.authType) updatePayload.authType = fields.authType;
-          else if (o.content.authType)
-            updatePayload.authType = o.content.authType;
+          // Fill only, like endpoint discovery: a refresh used to replace a
+          // hand-set auth type (Bitpont: 'other', keyless discovery but
+          // authorized actions) with the model's 'none' on every rewrite.
+          const authType = fields?.authType || o.content.authType;
+          if (authType)
+            updatePayload.authType = sql`COALESCE(${servers.authType}, ${authType})`;
           if (o.content.license) updatePayload.license = o.content.license;
           if (
             o.content.compatibleClients &&
