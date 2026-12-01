@@ -320,3 +320,174 @@ describe('self-hosted registry remotes', () => {
     expect(c?.remoteEndpointUrl).toBeUndefined();
   });
 });
+
+describe('registry package arguments and transport', () => {
+  const entry = (pkg: Record<string, unknown>) =>
+    registryEntryToCandidate({
+      server: {
+        name: 'io.github.acme/widgets',
+        description: 'Widgets.',
+        repository: { url: 'https://github.com/acme/widgets' },
+        packages: [pkg as never],
+      },
+    });
+
+  it('appends positional packageArguments after the package', () => {
+    const c = entry({
+      registryType: 'pypi',
+      identifier: 'widgets-mcp',
+      runtimeHint: 'uvx',
+      packageArguments: [{ type: 'positional', value: 'serve' }],
+      transport: { type: 'stdio' },
+    });
+    expect(c).toMatchObject({
+      installCommand: 'uvx',
+      installPackage: 'widgets-mcp',
+      installArgs: ['widgets-mcp', 'serve'],
+    });
+    expect(c?.installNeedsInput).toBeUndefined();
+    expect(c?.localHttp).toBeUndefined();
+  });
+
+  it('writes named arguments as --name value, and leaves optional unset ones out', () => {
+    const c = entry({
+      registryType: 'npm',
+      identifier: '@acme/widgets',
+      packageArguments: [
+        { type: 'named', name: '--profile', value: 'storefront' },
+        { type: 'named', name: '--mcp' },
+        { type: 'named', name: '--port', format: 'number' },
+        { type: 'named', name: '--path', default: '/mcp' },
+        {
+          type: 'named',
+          name: '--root',
+          isRequired: true,
+          format: 'filepath',
+          valueHint: 'folder',
+        },
+        {
+          type: 'named',
+          name: '--token',
+          value: 'Bearer {token}',
+          variables: { token: { isRequired: true, isSecret: true } },
+        },
+      ],
+    });
+    expect(c?.installArgs).toEqual([
+      '-y',
+      '@acme/widgets',
+      '--profile',
+      'storefront',
+      '--mcp',
+      '--root',
+      '<folder>',
+      '--token',
+      'Bearer <token>',
+    ]);
+    expect(c?.installNeedsInput).toBe(true);
+  });
+
+  it('puts runtimeArguments before the package, for the runtime they name', () => {
+    expect(
+      entry({
+        registryType: 'pypi',
+        identifier: 'widgets-mcp',
+        runtimeHint: 'uvx',
+        runtimeArguments: [{ type: 'named', name: '--python', value: '3.12' }],
+        packageArguments: [{ type: 'positional', value: 'serve' }],
+      })?.installArgs,
+    ).toEqual(['--python', '3.12', 'widgets-mcp', 'serve']);
+
+    // `--from pkg cmd` already names the package: it is not repeated.
+    expect(
+      entry({
+        registryType: 'pypi',
+        identifier: 'recon-tool',
+        runtimeHint: 'uvx',
+        runtimeArguments: [
+          { type: 'positional', value: '--from' },
+          { type: 'positional', value: 'recon-tool' },
+          { type: 'positional', value: 'recon' },
+        ],
+      })?.installArgs,
+    ).toEqual(['--from', 'recon-tool', 'recon']);
+
+    // Arguments for a runtime we do not run (python -m …) are dropped, and
+    // the command is marked as not exactly the declared one.
+    const python = entry({
+      registryType: 'pypi',
+      identifier: 'memphora',
+      runtimeHint: 'python',
+      runtimeArguments: [
+        { type: 'positional', value: '-m' },
+        { type: 'positional', value: 'memphora_mcp.server' },
+      ],
+    });
+    expect(python?.installArgs).toEqual(['memphora']);
+    expect(python?.installInexact).toBe(true);
+
+    // A bare word first would make npx run the package `mcp` instead.
+    const misplaced = entry({
+      registryType: 'npm',
+      identifier: '@unpaper/cli',
+      runtimeHint: 'npx',
+      runtimeArguments: [{ type: 'positional', value: 'mcp' }],
+    });
+    expect(misplaced?.installArgs).toEqual(['-y', '@unpaper/cli']);
+    expect(misplaced?.installInexact).toBe(true);
+  });
+
+  it('keeps a local Streamable HTTP package as a local server, never an endpoint', () => {
+    // Runner MCP's server.json, Dec 2026.
+    const c = entry({
+      registryType: 'pypi',
+      identifier: 'aifordable-runner-mcp',
+      runtimeHint: 'uvx',
+      packageArguments: [{ type: 'positional', value: 'serve' }],
+      transport: {
+        type: 'streamable-http',
+        url: 'http://127.0.0.1:8000/mcp',
+        headers: [
+          {
+            name: 'Authorization',
+            value: 'Bearer {token}',
+            isRequired: true,
+            isSecret: true,
+          },
+        ],
+      },
+    });
+    expect(c).toMatchObject({
+      installCommand: 'uvx',
+      installPackage: 'aifordable-runner-mcp',
+      installArgs: ['aifordable-runner-mcp', 'serve'],
+      localHttp: {
+        type: 'streamable-http',
+        url: 'http://127.0.0.1:8000/mcp',
+        headerNames: ['Authorization'],
+        sourceUrl:
+          'https://registry.modelcontextprotocol.io/v0.1/servers/io.github.acme%2Fwidgets/versions/latest',
+      },
+    });
+    expect(c?.remoteEndpointUrl).toBeUndefined();
+  });
+
+  it('prefers a stdio package over a local HTTP one', () => {
+    const c = registryEntryToCandidate({
+      server: {
+        name: 'io.github.acme/widgets',
+        repository: { url: 'https://github.com/acme/widgets' },
+        packages: [
+          {
+            registryType: 'npm',
+            identifier: '@acme/widgets-http',
+            transport: { type: 'sse', url: 'http://localhost:3000/sse' },
+          },
+          { registryType: 'npm', identifier: '@acme/widgets' },
+        ],
+      },
+    });
+    expect(c?.installPackage).toBe('@acme/widgets');
+    expect(c?.localHttp).toBeUndefined();
+  });
+});
