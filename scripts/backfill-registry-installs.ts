@@ -5,9 +5,10 @@
  * Until install_source existed (drizzle/0078_install_source.sql), every pass
  * that writes install_* was last-writer-wins, so README and LLM picks replaced
  * registry declarations and dropped the arguments servers need to start
- * (`rea` needs `mcp`, `excel-mcp-server` needs `stdio`). Ingest only writes the
- * registry install for new listings; this brings the existing ones in line,
- * using the same code (lib/ingest/registryBackfill.ts).
+ * (`rea` needs `mcp`, `excel-mcp-server` needs `stdio`). This brings existing
+ * listings in line once; from then on registry ingest refreshes a listing when
+ * its entry changes (lib/ingest/registryRefresh.ts). Both plan with the same
+ * code (lib/ingest/registryBackfill.ts).
  *
  * Never writes to the database. It reads the public registry and the listings
  * (an exported JSON file, or a read-only SELECT through wrangler), then writes a
@@ -30,34 +31,39 @@
  *   --include-restructured also write rows whose command, package or argument
  *                      order would change (by default only added arguments and
  *                      confidence changes are written)
+ *   --include-restructured=unverified
+ *                      write those only where our current command never passed
+ *                      the sandbox: its stdio_verifications status is anything
+ *                      but ok (install_failed, handshake_failed, timeout,
+ *                      needs_credentials, error, pending), or it was never
+ *                      tested. Rows that passed stay as they are. Their
+ *                      sandbox result is cleared so the new command is tested
+ *                      next. Ingest's registry refresh applies the same rule.
+ *   --samples <n>      sample diffs to print (default 20)
  *
- * Export query for --listings (after the migration; before it, use
- * NULL AS install_source):
- *   SELECT s.id, s.install_kind, s.install_command, s.install_args,
- *     s.install_package, s.install_confidence, ls.install_source, s.setup_source,
- *     s.setup_steps IS NOT NULL AS has_setup_steps, v.status AS verify_status,
- *     v.tool_count AS verify_tool_count, v.tested_package AS verify_package
- *   FROM servers s LEFT JOIN stdio_verifications v ON v.server_id = s.id
- *     LEFT JOIN listing_signals ls ON ls.server_id = s.id
- *   WHERE s.status = 'active' AND s.install_kind = 'stdio'
+ * Export query for --listings: BACKFILL_LISTING_SELECT in
+ * lib/ingest/registryBackfill.ts, through `wrangler d1 execute --json`.
  */
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  BACKFILL_LISTING_SELECT,
+  type BackfillChange,
   type BackfillListing,
   backfillStatements,
   describeInstall,
   indexRegistryInstalls,
   planRegistryBackfill,
+  type RestructuredMode,
+  renderStatement,
 } from '../lib/ingest/registryBackfill';
 import { REGISTRY_BASE, type RegistryEntry } from '../lib/ingest/sources';
 
 const DB_NAME = 'all-mcps';
 // Same as scripts/backfill-install-hints.ts: this login has several accounts.
 const ACCOUNT_ID = '1a04a617cf42aaaba19b44365dd7c882';
-const SAMPLE_DIFFS = 20;
 
 function flag(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -96,49 +102,50 @@ async function fetchRegistry(): Promise<RegistryEntry[]> {
   }
 }
 
-const SELECT = (withSource: boolean) =>
-  'SELECT s.id, s.install_kind, s.install_command, s.install_args, s.install_package, s.install_confidence, ' +
-  (withSource ? 'ls.install_source, ' : 'NULL AS install_source, ') +
-  's.setup_source, s.setup_steps IS NOT NULL AS has_setup_steps, ' +
-  'v.status AS verify_status, v.tool_count AS verify_tool_count, v.tested_package AS verify_package ' +
-  'FROM servers s LEFT JOIN stdio_verifications v ON v.server_id = s.id ' +
-  (withSource ? 'LEFT JOIN listing_signals ls ON ls.server_id = s.id ' : '') +
-  "WHERE s.status = 'active' AND s.install_kind = 'stdio'";
-
-/** Read-only: a SELECT through wrangler. Falls back to no install_source before the migration. */
+/** Read-only: a SELECT through wrangler. */
 function readListingsFromD1(): BackfillListing[] {
-  const run = (sql: string) =>
-    JSON.parse(
-      execFileSync(
-        'node',
-        [
-          'scripts/run-bin.mjs',
-          'wrangler',
-          'd1',
-          'execute',
-          DB_NAME,
-          '--remote',
-          '--json',
-          `--command=${sql}`,
-        ],
-        {
-          env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID },
-          maxBuffer: 1024 * 1024 * 200,
-          encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'pipe'],
-        },
-      ),
-    );
-  try {
-    return run(SELECT(true))[0]?.results ?? [];
-  } catch (err) {
-    if (!String((err as { stdout?: string }).stdout).includes('install_source'))
-      throw err;
-    console.log(
-      '  install_source not found (migration not applied yet): reading without it',
-    );
-    return run(SELECT(false))[0]?.results ?? [];
+  const out = execFileSync(
+    'node',
+    [
+      'scripts/run-bin.mjs',
+      'wrangler',
+      'd1',
+      'execute',
+      DB_NAME,
+      '--remote',
+      '--json',
+      `--command=${BACKFILL_LISTING_SELECT}`,
+    ],
+    {
+      env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID },
+      maxBuffer: 1024 * 1024 * 200,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+  return JSON.parse(out)[0]?.results ?? [];
+}
+
+function restructuredMode(): RestructuredMode {
+  const arg = process.argv.find((a) => a.startsWith('--include-restructured'));
+  if (!arg) return 'skip';
+  if (arg === '--include-restructured') return 'all';
+  if (arg === '--include-restructured=unverified') return 'unverified';
+  console.error(`Unknown ${arg}: use --include-restructured[=unverified].`);
+  process.exit(1);
+}
+
+/** `12 (install_failed 7, timeout 5)` */
+function byStatus(changes: BackfillChange[]): string {
+  const counts = new Map<string, number>();
+  for (const c of changes) {
+    const k = c.verifyStatus ?? 'never tested';
+    counts.set(k, (counts.get(k) ?? 0) + 1);
   }
+  const parts = [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => `${k} ${n}`);
+  return `${changes.length}${parts.length ? ` (${parts.join(', ')})` : ''}`;
 }
 
 /** Accepts a plain array or wrangler's `[{ results: [...] }]`. */
@@ -178,21 +185,12 @@ async function main() {
     : readListingsFromD1();
 
   const index = indexRegistryInstalls(entries, now);
-  const planned = planRegistryBackfill(index, listings, {
+  const mode = restructuredMode();
+  const plan = planRegistryBackfill(index, listings, {
     includeVerified: process.argv.includes('--include-verified'),
+    restructured: mode,
   });
-  // Some declarations are wrong (an executable the package does not ship),
-  // so by default only changes that add to the command we already have are
-  // written; the rest are listed for review.
-  const skipRestructured = !process.argv.includes('--include-restructured');
-  const restructured = planned.changes.filter((x) => x.kind === 'restructured');
-  const plan = skipRestructured
-    ? {
-        ...planned,
-        changes: planned.changes.filter((x) => x.kind !== 'restructured'),
-      }
-    : planned;
-  const statements = backfillStatements(plan);
+  const statements = backfillStatements(plan).map(renderStatement);
 
   const date = now.toISOString().slice(0, 10);
   const outPath = path.resolve(
@@ -207,16 +205,14 @@ async function main() {
     `active stdio listings: ${plan.scanned}`,
     `matched a registry package: ${plan.matched}`,
     `skipped, owner or admin install: ${plan.skippedPerson}`,
-    `skipped, our command passed the sandbox (ok, tools listed) and the registry's differs: ${plan.skippedVerified.length}${process.argv.includes('--include-verified') ? '' : ' (--include-verified to replace them too)'}`,
+    `skipped, our command passed the sandbox (ok, tools listed) and the registry's differs: ${plan.skippedVerified.length}, ${plan.skippedVerified.filter((x) => x.kind === 'adds-args').length} of them only adding arguments${process.argv.includes('--include-verified') ? '' : ' (--include-verified to replace them too)'}`,
     `already the registry install (install_source stamped): ${plan.agree.length}`,
-    ...(skipRestructured
-      ? [
-          `skipped, different command, package or arguments: ${restructured.length} (--include-restructured to write them)`,
-        ]
-      : []),
+    `skipped, different command, package or arguments (restructured: ${mode}): ${byStatus(plan.skippedRestructured)}${mode === 'skip' ? ' (--include-restructured[=unverified] to write them)' : ''}`,
     `install replaced: ${c.length}`,
     `  same command, arguments added: ${count((x) => x.kind === 'adds-args')}`,
     `  different command, package or arguments: ${count((x) => x.kind === 'restructured')}`,
+    `    never tested: ${count((x) => x.kind === 'restructured' && x.sandbox === 'never')}`,
+    `    sandbox result not ok: ${byStatus(c.filter((x) => x.kind === 'restructured' && x.sandbox === 'failed'))}`,
     `  confidence only: ${count((x) => x.kind === 'confidence')}`,
     `  sandbox verdict cleared (command changed): ${count((x) => x.commandChanged)}`,
     `  needs the user's own values (<placeholders> in the command): ${count((x) => /<[^>]+>/.test(x.after.installArgs ?? ''))}`,
@@ -232,25 +228,46 @@ async function main() {
 
   console.log('');
   for (const l of summary) console.log(l);
-  console.log(
-    `\nSample diffs (${SAMPLE_DIFFS}; restructured ones are not written unless --include-restructured):`,
+  const samples = Number(flag('--samples')) || 20;
+  const restructured = (mode === 'skip' ? plan.skippedRestructured : c).filter(
+    (x) => x.kind === 'restructured',
   );
-  // Spread the sample over the kinds of change rather than the first 20 ids.
-  const sample = [
-    ...c.filter((x) => x.kind === 'adds-args' && !x.localHttp).slice(0, 7),
-    ...restructured.filter((x) => !x.localHttp).slice(0, 7),
-    ...c.filter((x) => x.localHttp).slice(0, 3),
-    ...c.filter((x) => x.kind === 'confidence' && !x.localHttp).slice(0, 3),
-  ].slice(0, SAMPLE_DIFFS);
+  console.log(
+    `\nSample diffs (${samples}${mode === 'skip' ? '; restructured ones are not written' : ''}):`,
+  );
+  // Spread the sample over the kinds of change rather than the first ids;
+  // with restructured rows included, they are what needs reviewing.
+  const sample =
+    mode === 'skip'
+      ? [
+          ...c
+            .filter((x) => x.kind === 'adds-args' && !x.localHttp)
+            .slice(0, 7),
+          ...restructured.filter((x) => !x.localHttp).slice(0, 7),
+          ...c.filter((x) => x.localHttp).slice(0, 3),
+          ...c
+            .filter((x) => x.kind === 'confidence' && !x.localHttp)
+            .slice(0, 3),
+        ].slice(0, samples)
+      : spread(restructured, samples);
   for (const x of sample) {
     console.log(
-      `  ${x.id} (${x.kind})\n    - ${describeInstall(x.before)}\n    + ${describeInstall(x.after)}`,
+      `  ${x.id} (${x.kind}, sandbox: ${x.verifyStatus ?? 'never tested'})\n    - ${describeInstall(x.before)}\n    + ${describeInstall(x.after)}`,
     );
   }
   console.log(
     `\nWrote ${statements.length} statements to ${path.relative(process.cwd(), outPath)}`,
   );
   console.log('Dry run only: nothing was written to the database.');
+}
+
+/** n items spaced evenly through the list (ids are alphabetical: not just the a-c publishers). */
+function spread<T>(list: T[], n: number): T[] {
+  if (list.length <= n) return list;
+  return Array.from(
+    { length: n },
+    (_, i) => list[Math.floor((i * list.length) / n)],
+  );
 }
 
 main().catch((err) => {

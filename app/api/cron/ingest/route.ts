@@ -30,11 +30,18 @@ import type { IngestCandidate } from '../../../../lib/ingest/sources';
  *   ?source=npm       npm keyword search, rotating page (daily)
  *   ?source=github    GitHub topic search, pushed in the last week (daily)
  *
- * Bounded per run: at most MAX_NEW new listings and a wall-clock budget, so a
- * big backlog drains over several runs instead of blowing the Worker limit.
+ * Registry entries already listed update that listing's install when the
+ * publisher's declaration changed (lib/ingest/registryRefresh.ts: same rule
+ * and guards as scripts/backfill-registry-installs.ts).
+ *
+ * Bounded per run: at most MAX_NEW new listings, MAX_INSTALL_REFRESH install
+ * refreshes and a wall-clock budget, so a big backlog drains over several runs
+ * instead of blowing the Worker limit.
  */
 
 const MAX_NEW = 40;
+/** Existing listings whose install follows an updated registry entry, per run. */
+const MAX_INSTALL_REFRESH = 40;
 /** The scheduled tick waits on this run alongside health/enrich/stale-sweep. */
 const BUDGET_MS = 4 * 60 * 1000;
 const MAX_REGISTRY_HOURS = 72;
@@ -104,9 +111,15 @@ export async function POST(req: Request) {
       maxNew: MAX_NEW,
       deadline: startedAt + BUDGET_MS,
       githubToken,
+      maxInstallRefresh: MAX_INSTALL_REFRESH,
     });
     // Advance only when this run got through everything it fetched.
-    if (registryCursorNext && result.deferred === 0) {
+    if (
+      registryCursorNext &&
+      result.deferred === 0 &&
+      (result.installRefresh?.deferred ?? 0) === 0 &&
+      !result.installRefreshFailed
+    ) {
       await db
         .insert(jobCursors)
         .values({

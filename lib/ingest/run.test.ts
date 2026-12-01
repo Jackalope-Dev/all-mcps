@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  listingNameFor,
-  newListingInstallColumns,
-  selectNewCandidates,
-} from './run';
+import { newListingInstallColumns } from './installColumns';
+import { listingNameFor, selectNewCandidates } from './run';
 import type { IngestCandidate } from './sources';
 
 const c = (over: Partial<IngestCandidate>): IngestCandidate => ({
