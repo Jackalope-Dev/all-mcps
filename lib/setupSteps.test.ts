@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   extractCommandCandidates,
+  installSetByPerson,
   looksLikeCommand,
   parseSetupSteps,
   serializeSetupSteps,
@@ -299,5 +300,15 @@ describe('setupStepsMarkdown', () => {
 
   it('is empty without steps', () => {
     expect(setupStepsMarkdown({ setupSteps: [] })).toBe('');
+  });
+});
+
+describe('installSetByPerson', () => {
+  it('is true only for steps an owner or admin wrote', () => {
+    expect(installSetByPerson('admin')).toBe(true);
+    expect(installSetByPerson('owner')).toBe(true);
+    expect(installSetByPerson('extracted')).toBe(false);
+    expect(installSetByPerson(null)).toBe(false);
+    expect(installSetByPerson(undefined)).toBe(false);
   });
 });

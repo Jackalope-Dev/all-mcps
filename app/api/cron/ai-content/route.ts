@@ -51,6 +51,7 @@ import {
   runsBarePackage,
 } from '../../../../lib/packageRegistry';
 import { parseServerTools } from '../../../../lib/servers';
+import { installSetByPerson } from '../../../../lib/setupSteps';
 import { upsertSignals } from '../../../../lib/signalStore';
 import { classifyTags } from '../../../../lib/tagClassifier';
 
@@ -154,6 +155,8 @@ type ClaimedRow = {
   category: string;
   tools: string | null;
   remoteEndpointUrl?: string | null;
+  /** Who wrote the setup steps; an owner's or admin's install is kept. */
+  setupSource?: string | null;
   previousEnrichedAt?: Date | null;
   /** Claimed because its source changed (pass 1): failures back off. */
   changed?: boolean;
@@ -198,6 +201,7 @@ function toReclaimed(c: {
   category: string;
   tools: string | null;
   remoteEndpointUrl?: string | null;
+  setupSource?: string | null;
   aiEnrichedAt: Date | null;
 }): ClaimedRow {
   return {
@@ -208,6 +212,7 @@ function toReclaimed(c: {
     category: c.category,
     tools: c.tools,
     remoteEndpointUrl: c.remoteEndpointUrl,
+    setupSource: c.setupSource,
     previousEnrichedAt: c.aiEnrichedAt,
     pass: 'writeup',
   };
@@ -279,6 +284,7 @@ export async function POST(req: Request) {
               category: servers.category,
               tools: servers.tools,
               remoteEndpointUrl: servers.remoteEndpointUrl,
+              setupSource: servers.setupSource,
             })) as Omit<ClaimedRow, 'pass'>[])
         : [];
 
@@ -473,9 +479,11 @@ export async function POST(req: Request) {
           continue;
         }
         if ('hint' in r && r.server.pass === 'install') {
-          const cached = r.hint
-            ? installHintToCache(r.hint)
-            : await submittedOrClearedInstall(db, r.server.id);
+          const cached = installSetByPerson(r.server.setupSource)
+            ? {}
+            : r.hint
+              ? installHintToCache(r.hint)
+              : await submittedOrClearedInstall(db, r.server.id);
           await db
             .update(servers)
             .set({ ...cached, installExtractedAt: claimTime })
@@ -551,7 +559,9 @@ export async function POST(req: Request) {
               r.server.url,
             ));
           const install = cached || (llmInstallForeign ? null : llmInstall);
-          if (cached) {
+          if (installSetByPerson(r.server.setupSource)) {
+            // Keep the owner's or admin's install alongside their steps.
+          } else if (cached) {
             Object.assign(updatePayload, cached);
           } else if (install && 'kind' in install) {
             updatePayload.installKind = install.kind;
