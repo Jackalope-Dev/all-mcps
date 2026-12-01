@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { callMcpEndpoint } from './mcpIntrospect';
+import { callMcpEndpoint, partialScanOf } from './mcpIntrospect';
 
 const URL = 'https://mcp.example.com/mcp';
 
@@ -208,6 +208,9 @@ describe('callMcpEndpoint tools/list pagination', () => {
     expect(calls.every((c) => c.session === 'sess-1')).toBe(true);
     expect(r.result).toMatchObject({ tools: expect.any(Array) });
     expect(r.result).not.toHaveProperty('nextCursor');
+    expect(r.toolPagesRead).toBe(3);
+    expect(r.toolsPartial).toBe(false);
+    expect(partialScanOf(r)).toBeUndefined();
   });
 
   it('stops at a repeated cursor instead of looping', async () => {
@@ -242,6 +245,8 @@ describe('callMcpEndpoint tools/list pagination', () => {
     expect(calls).toHaveLength(20);
     expect(r.tools).toHaveLength(40);
     expect(r.result).toMatchObject({ nextCursor: '20' });
+    expect(r.toolsPartial).toBe(true);
+    expect(partialScanOf(r)).toEqual({ pagesRead: 20 });
   });
 
   it('keeps the pages it read when a later page fails', async () => {
@@ -255,6 +260,8 @@ describe('callMcpEndpoint tools/list pagination', () => {
     expect(calls).toHaveLength(3);
     expect(r.tools).toHaveLength(80);
     expect(r.result).toMatchObject({ nextCursor: 'c80' });
+    // Two pages read; the third failed with tools still unread.
+    expect(partialScanOf(r)).toEqual({ pagesRead: 2 });
   });
 
   it('returns only the requested page when the caller names a cursor', async () => {
@@ -266,6 +273,8 @@ describe('callMcpEndpoint tools/list pagination', () => {
     expect(calls.map((c) => c.cursor)).toEqual(['c40']);
     expect(r.tools).toHaveLength(2);
     expect(r.result).toMatchObject({ nextCursor: 'next' });
+    // Paging by hand is not a scan: nothing to report as partial.
+    expect(partialScanOf(r)).toBeUndefined();
   });
 
   it('does not page methods other than tools/list', async () => {

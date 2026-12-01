@@ -1,4 +1,5 @@
 import { HEALTH_CHECK_USER_AGENT, parseRetryAfter } from './endpointBackoff';
+import type { PartialToolScan } from './securityProfile';
 import { isSafeSubmissionUrl, safeFetch } from './urlSafety';
 
 /**
@@ -45,6 +46,13 @@ export type McpResult = {
   retryAfterSeconds?: number;
   serverInfo?: { name?: string; version?: string };
   tools?: McpTool[];
+  /** tools/list pages read, when the call followed nextCursor. */
+  toolPagesRead?: number;
+  /**
+   * True when paging stopped with a nextCursor still pending (page cap, time
+   * budget, or a later page failing): `tools` is only part of the server's list.
+   */
+  toolsPartial?: boolean;
   result?: unknown;
 };
 
@@ -199,8 +207,9 @@ async function readRemainingToolPages(
   first: { tools: any[]; nextCursor?: unknown },
   headers: Record<string, string>,
   sessionId?: string,
-): Promise<Record<string, unknown>> {
+): Promise<{ result: Record<string, unknown>; pages: number }> {
   const tools = [...first.tools];
+  let pages = 1;
   const names = new Set(tools.map((t) => String(t?.name)));
   const seen = new Set<string>();
   const deadline = Date.now() + TIMEOUT_MS;
@@ -230,11 +239,17 @@ async function readRemainingToolPages(
     if (fresh.length === 0) break;
     for (const t of fresh) names.add(String(t?.name));
     tools.push(...fresh);
+    pages++;
     const next = msg.result.nextCursor;
     cursor = typeof next === 'string' ? next : '';
   }
   const { nextCursor: _firstCursor, ...rest } = first;
-  return cursor ? { ...rest, tools, nextCursor: cursor } : { ...rest, tools };
+  return {
+    result: cursor
+      ? { ...rest, tools, nextCursor: cursor }
+      : { ...rest, tools },
+    pages,
+  };
 }
 
 /**
@@ -355,6 +370,7 @@ export async function callMcpEndpoint(
       };
 
     let result = call.msg.result;
+    let toolPagesRead: number | undefined;
     // A caller that names a cursor (the inspector, paging by hand) gets just
     // that page; otherwise read every page so the stored list is complete.
     if (
@@ -362,12 +378,14 @@ export async function callMcpEndpoint(
       Array.isArray(result?.tools) &&
       !(opts.params as { cursor?: unknown } | undefined)?.cursor
     ) {
-      result = await readRemainingToolPages(
+      const paged = await readRemainingToolPages(
         targetUrl,
         result,
         headers,
         session,
       );
+      result = paged.result;
+      toolPagesRead = paged.pages;
     }
 
     const tools =
@@ -379,7 +397,18 @@ export async function callMcpEndpoint(
           }))
         : undefined;
 
-    return { ok: true, serverInfo, tools, result };
+    return {
+      ok: true,
+      serverInfo,
+      tools,
+      ...(toolPagesRead != null
+        ? {
+            toolPagesRead,
+            toolsPartial: typeof result?.nextCursor === 'string',
+          }
+        : {}),
+      result,
+    };
   } catch (e: any) {
     const msg =
       e?.name === 'TimeoutError'
@@ -394,6 +423,14 @@ export async function callMcpEndpoint(
         }
       : { ok: false, error: msg };
   }
+}
+
+/**
+ * What to store about a tools/list call's paging: the pages read when it
+ * stopped with tools left unread, else undefined (the whole list was read).
+ */
+export function partialScanOf(r: McpResult): PartialToolScan | undefined {
+  return r.toolsPartial ? { pagesRead: r.toolPagesRead ?? 1 } : undefined;
 }
 
 /**

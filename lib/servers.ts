@@ -72,6 +72,7 @@ import {
   setupStepsMarkdown,
 } from './setupSteps';
 import { rankShowcaseServers } from './showcase';
+import { partialToolList, partialToolListNote } from './toolScan';
 import { computeTrustTier, type TrustTierInput } from './trustTier';
 
 /**
@@ -3229,6 +3230,11 @@ export function formatServerAsMarkdown(
 
   if (server.tools && server.tools.length > 0) {
     md += `## Tools\nCapabilities this server exposes over MCP:\n\n`;
+    // Only when the caller merged listing_signals in (the .md route does).
+    const partial = partialToolList(server);
+    if (partial) {
+      md += `${partialToolListNote(partial)}. The list below covers those tools only.\n\n`;
+    }
     for (const tool of server.tools) {
       md += `- **${tool.name}**${tool.description ? ` — ${tool.description}` : ''}\n`;
     }

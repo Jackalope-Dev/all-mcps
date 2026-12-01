@@ -14,6 +14,11 @@ import {
   MAINTENANCE_STATUS_LABELS,
   type MaintenanceStatus,
 } from '../../lib/serverEnums';
+import {
+  type PartialToolList,
+  partialToolListNote,
+  toolCountLabel,
+} from '../../lib/toolScan';
 
 /**
  * Factual "how adopted / how maintained is this?" panel for /mcp/[id].
@@ -42,6 +47,8 @@ export type AdoptionSignalsProps = {
     | 'error'
     | null;
   toolCount?: number | null;
+  /** Set when toolCount is only the pages a tools/list scan read. */
+  toolsPartial?: PartialToolList | null;
   views?: number | null;
   copies?: number | null;
   upvotes?: number | null;
@@ -156,8 +163,10 @@ export function AdoptionSignals(props: AdoptionSignalsProps) {
       key: 'tools',
       icon: <Wrench size={15} />,
       label: 'Tools exposed',
-      value: String(props.toolCount),
-      caption: 'Callable tools this server registers over MCP.',
+      value: toolCountLabel(props.toolCount, props.toolsPartial ?? null),
+      caption: props.toolsPartial
+        ? `${partialToolListNote(props.toolsPartial)}.`
+        : 'Callable tools this server registers over MCP.',
     });
   }
 

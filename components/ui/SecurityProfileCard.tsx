@@ -7,6 +7,7 @@ import {
   parseSecurityProfile,
 } from '../../lib/securityProfile';
 import type { Server } from '../../lib/servers';
+import { partialToolListNote } from '../../lib/toolScan';
 
 /**
  * What this server can reach, from the tools it actually returned over MCP
@@ -121,9 +122,23 @@ export function SecurityProfileCard({ server }: { server: Server }) {
               lineHeight: 1.6,
             }}
           >
-            From the {profile.toolCount} tool
-            {profile.toolCount === 1 ? '' : 's'} this server returned when we
-            ran it
+            {profile.partialScan ? (
+              // The scan stopped with tools unread, so every label below is
+              // about the indexed part of the list only.
+              <>
+                {partialToolListNote({
+                  toolCount: profile.toolCount,
+                  pagesRead: profile.partialScan.pagesRead,
+                })}
+                . The read/write classification below covers those tools only
+              </>
+            ) : (
+              <>
+                From the {profile.toolCount} tool
+                {profile.toolCount === 1 ? '' : 's'} this server returned when
+                we ran it
+              </>
+            )}
             {profile.annotatedTools > 0
               ? `; ${profile.annotatedTools} declare their own safety hints`
               : ''}

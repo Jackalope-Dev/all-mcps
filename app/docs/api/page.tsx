@@ -40,7 +40,7 @@ const ENDPOINTS = [
     method: 'GET',
     path: '/api/v1/servers/{id}',
     title: 'Get server by ID',
-    desc: 'Single listing with quality score, popularity signals, public metadata, and a configs array with ready-to-paste setup for each MCP client (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Cline, Zed, Codex, Gemini CLI, JetBrains, Roo Code, Continue, LM Studio). configs is null when the install is not confirmed. Pending, rejected and flagged listings return 404.',
+    desc: "Single listing with quality score, popularity signals, public metadata, and a configs array with ready-to-paste setup for each MCP client (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Cline, Zed, Codex, Gemini CLI, JetBrains, Roo Code, Continue, LM Studio). configs is null when the install is not confirmed. toolsPartial is true (with toolsPagesRead) when our tools/list scan stopped before the end, so tools holds only part of the server's list. Pending, rejected and flagged listings return 404.",
     example: 'https://allmcps.com/api/v1/servers/github-github-mcp-server',
   },
   {

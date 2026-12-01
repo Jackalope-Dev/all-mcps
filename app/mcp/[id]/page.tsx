@@ -60,6 +60,11 @@ import {
   type PricingModel,
 } from '@/lib/serverEnums';
 import { vocabularyTags } from '@/lib/tagVocabulary';
+import {
+  partialToolList,
+  partialToolListNote,
+  toolCountLabel,
+} from '@/lib/toolScan';
 import { SponsorAdUnit } from '../../../components/ads/SponsorAdUnit';
 import { CollapsibleText } from '../../../components/CollapsibleText';
 import { ImpressionBeacon } from '../../../components/ImpressionTracker';
@@ -706,6 +711,9 @@ export default async function MCPDetail({
   };
 
   const toolCount = server.tools?.length ?? 0;
+  // The stored tools are only the pages a tools/list scan read (null when the
+  // scan read the whole list): counts read "800+" and say so.
+  const partialTools = partialToolList(serverWithSignals);
   const hasSecurityCard =
     Boolean(parseSecurityProfile(serverWithSignals.securityProfile)) ||
     assessInstallRisk(serverWithSignals).length > 0;
@@ -723,7 +731,14 @@ export default async function MCPDetail({
     { id: 'install', label: 'Install' },
     { id: 'overview', label: 'Overview' },
     ...(toolCount > 0
-      ? [{ id: 'tools-schema', label: 'Tools', count: toolCount }]
+      ? [
+          {
+            id: 'tools-schema',
+            label: 'Tools',
+            count: toolCount,
+            countLabel: toolCountLabel(toolCount, partialTools),
+          },
+        ]
       : []),
     { id: 'security', label: 'Security' },
     { id: 'how-it-works', label: 'How it works' },
@@ -1573,12 +1588,17 @@ export default async function MCPDetail({
                         <Wrench size={16} aria-hidden="true" />
                       </span>
                       Tools
-                      <span className="lst-section-count">{toolCount}</span>
+                      <span className="lst-section-count">
+                        {toolCountLabel(toolCount, partialTools)}
+                      </span>
                     </h2>
                     <p>
                       What {displayName} lets your agent do. Expand a tool for
                       its parameters.
                     </p>
+                    {partialTools && (
+                      <p>{partialToolListNote(partialTools)}.</p>
+                    )}
                   </header>
                   <ToolSchemaInspector
                     tools={server.tools}
@@ -1648,6 +1668,7 @@ export default async function MCPDetail({
                   availabilityPct={combinedAvailabilityPct}
                   installCheck={verification?.status ?? null}
                   toolCount={server.tools?.length ?? null}
+                  toolsPartial={partialTools}
                   views={publicViewCount(server)}
                   copies={server.copies}
                   upvotes={server.upvotes}

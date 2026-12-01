@@ -321,6 +321,17 @@ export async function GET() {
                       server: {
                         type: 'object',
                         properties: {
+                          toolsPartial: {
+                            type: 'boolean',
+                            description:
+                              'True when our tools/list scan stopped before the end (page cap, time limit or a failed page): `tools` holds only the tools we indexed, and the server lists more.',
+                          },
+                          toolsPagesRead: {
+                            type: 'integer',
+                            nullable: true,
+                            description:
+                              'tools/list pages read when toolsPartial is true; null otherwise.',
+                          },
                           configs: {
                             type: 'array',
                             nullable: true,
