@@ -35,6 +35,14 @@ export type IngestCandidate = {
   /** stdio package the publisher declared (registry packages, npm). */
   installCommand?: 'npx' | 'uvx';
   installPackage?: string;
+  /** The runner's full args when the registry declared more than the package (see registryPackageInstall). */
+  installArgs?: string[];
+  /** The declared args hold values only the user has (a path, a key), shown as `<placeholders>`. */
+  installNeedsInput?: boolean;
+  /** The command built is not exactly the declared one (runtime args dropped: another runtime's, or misplaced). */
+  installInexact?: boolean;
+  /** The package runs a local HTTP server, not stdio (registry `transport`). */
+  localHttp?: LocalHttpTransport;
   remoteEndpointUrl?: string;
   /** Known from the source (GitHub search) or filled in by the GitHub lookup in run.ts. */
   archived?: boolean;
@@ -150,18 +158,60 @@ export function parseServerList(
  */
 const GENERIC_REGISTRY_LEAF_NAMES = new Set(['mcp', 'mcp-server', 'server']);
 
+/** server.schema.json `Input` / `InputWithVariables`: the fields that build a value. */
+type RegistryInput = {
+  value?: string;
+  default?: string;
+  isRequired?: boolean;
+  format?: string;
+  description?: string;
+  placeholder?: string;
+  choices?: string[];
+  variables?: Record<string, { value?: string; default?: string } | undefined>;
+};
+
+/** server.schema.json `PositionalArgument` | `NamedArgument`. */
+type RegistryArgument = RegistryInput & {
+  type?: string;
+  /** Named only: the flag, including its dashes. */
+  name?: string;
+  /** Positional only: a label for a value the user supplies. */
+  valueHint?: string;
+};
+
+type RegistryPackage = {
+  registryType?: string;
+  identifier?: string;
+  runtimeHint?: string;
+  /** Passed to the runtime (npx, uvx), before the package. */
+  runtimeArguments?: RegistryArgument[];
+  /** Passed to the package's own binary, after it. */
+  packageArguments?: RegistryArgument[];
+  transport?: {
+    type?: string;
+    url?: string;
+    headers?: Array<{ name?: string }>;
+  };
+};
+
 type RegistryServer = {
   name?: string;
   title?: string;
   description?: string;
   websiteUrl?: string;
   repository?: { url?: string };
-  packages?: Array<{
-    registryType?: string;
-    identifier?: string;
-    transport?: { type?: string };
-  }>;
+  packages?: RegistryPackage[];
   remotes?: Array<{ type?: string; url?: string }>;
+};
+
+type LocalHttpTransport = {
+  type: 'streamable-http' | 'sse';
+  /** The URL the started server listens on, as declared (often localhost). */
+  url: string | null;
+  /** Headers the client must send (names only: values are the user's secrets). */
+  headerNames: string[];
+  /** The registry entry the launch command was read from. */
+  sourceUrl: string | null;
 };
 
 export type RegistryEntry = {
@@ -181,6 +231,149 @@ function deriveRegistryName(server: RegistryServer, primaryUrl: string) {
 
 /** Hosted proxies of someone else's server, not the publisher's own endpoint. */
 const PROXY_ENDPOINT_HOSTS = /(^|\.)smithery\.ai$/i;
+
+export const REGISTRY_BASE = 'https://registry.modelcontextprotocol.io';
+
+type ArgTokens = { tokens: string[]; needsInput: boolean };
+
+/** A registry field as text: publishers' JSON is not validated, and one bad entry must not stop a run. */
+function text(v: unknown): string {
+  return typeof v === 'string' ||
+    typeof v === 'number' ||
+    typeof v === 'boolean'
+    ? String(v).trim()
+    : '';
+}
+
+/**
+ * `{name}` in a value → that variable's value or default, or `<name>` when
+ * only the user has it. Braces naming no variable stay as written (schema).
+ */
+function resolveVariables(raw: string, input: RegistryInput): ArgTokens {
+  let needsInput = false;
+  const resolved = raw.replace(
+    /\{([A-Za-z0-9_.-]+)\}/g,
+    (whole, name: string) => {
+      if (!input.variables || !(name in input.variables)) return whole;
+      const v = input.variables[name];
+      const known = text(v?.value) || text(v?.default);
+      if (known) return known;
+      needsInput = true;
+      return `<${name}>`;
+    },
+  );
+  return { tokens: [resolved], needsInput };
+}
+
+/** A named argument that says nothing about a value is a bare flag (`--mcp`). */
+function isBareFlag(arg: RegistryArgument): boolean {
+  return (
+    arg.default === undefined &&
+    !text(arg.description) &&
+    !text(arg.format) &&
+    !arg.placeholder &&
+    !arg.choices?.length &&
+    !arg.valueHint
+  );
+}
+
+/**
+ * One registry argument → command-line tokens. A named argument becomes
+ * `--name value` (two tokens: what MCP clients build, and what every flag
+ * parser accepts). A value the user must supply becomes `<hint>`; an optional
+ * one with no fixed value is left out, so the server's own default applies.
+ */
+function argumentTokens(arg: RegistryArgument): ArgTokens {
+  const named = arg.type === 'named';
+  const name = text(arg.name);
+  if (named && !name) return { tokens: [], needsInput: false };
+  // A positional argument always takes its place; a named one only when required.
+  const raw =
+    text(arg.value) || (arg.isRequired || !named ? text(arg.default) : '');
+  if (raw) {
+    const value = resolveVariables(raw, arg);
+    return {
+      tokens: named ? [name, ...value.tokens] : value.tokens,
+      needsInput: value.needsInput,
+    };
+  }
+  if (named && (name.includes('=') || isBareFlag(arg))) {
+    return { tokens: [name], needsInput: false };
+  }
+  if (!arg.isRequired) return { tokens: [], needsInput: false };
+  const hint = `<${(text(arg.valueHint) || name || 'value').replace(/^-+/, '')}>`;
+  return { tokens: named ? [name, hint] : [hint], needsInput: true };
+}
+
+function argumentsTokens(args: RegistryArgument[] | undefined): ArgTokens {
+  const out: ArgTokens = { tokens: [], needsInput: false };
+  for (const arg of Array.isArray(args) ? args : []) {
+    if (!arg || typeof arg !== 'object') continue;
+    const t = argumentTokens(arg);
+    out.tokens.push(...t.tokens);
+    out.needsInput ||= t.needsInput;
+  }
+  return out;
+}
+
+/** Runtime flags that name the package themselves (`uvx --from pkg cmd`). */
+const PACKAGE_NAMING_FLAGS: Record<'npx' | 'uvx', string[]> = {
+  npx: ['--package', '-p'],
+  uvx: ['--from'],
+};
+
+/**
+ * The command a registry package declares, the way MCP clients assemble it:
+ * runner, `runtimeArguments`, the package, then `packageArguments`
+ * (`uvx aifordable-runner-mcp serve`). Runtime arguments only apply to the
+ * runtime they were written for; when `runtimeHint` names another one
+ * (`python -m …`), or they are not options at all, they are dropped and the
+ * result is marked inexact.
+ */
+function registryPackageInstall(pkg: RegistryPackage): {
+  command: 'npx' | 'uvx';
+  args: string[];
+  needsInput: boolean;
+  inexact: boolean;
+} | null {
+  const identifier = text(pkg.identifier);
+  if (!identifier) return null;
+  if (pkg.registryType !== 'npm' && pkg.registryType !== 'pypi') return null;
+  const command = pkg.registryType === 'npm' ? 'npx' : 'uvx';
+  const hint = text(pkg.runtimeHint);
+  const declared = argumentsTokens(pkg.runtimeArguments);
+  // npx/uvx read a leading bare word as the package to run, so runtime
+  // arguments that open with one (`mcp`, meant for the package) would run a
+  // different package: they are not runtime options, and are dropped.
+  const runtimeApplies =
+    (!hint || hint === command) &&
+    (declared.tokens.length === 0 || declared.tokens[0].startsWith('-'));
+  const runtime = runtimeApplies ? declared : { tokens: [], needsInput: false };
+  const own = argumentsTokens(pkg.packageArguments);
+  const namesPackage = runtime.tokens.some((t) =>
+    PACKAGE_NAMING_FLAGS[command].some((f) => t === f || t.startsWith(`${f}=`)),
+  );
+  const autoYes =
+    command === 'npx' &&
+    !runtime.tokens.some((t) => t === '-y' || t === '--yes')
+      ? ['-y']
+      : [];
+  return {
+    command,
+    args: [
+      ...autoYes,
+      ...runtime.tokens,
+      ...(namesPackage ? [] : [identifier]),
+      ...own.tokens,
+    ],
+    needsInput: runtime.needsInput || own.needsInput,
+    inexact: !runtimeApplies && declared.tokens.length > 0,
+  };
+}
+
+function transportType(pkg: RegistryPackage): string {
+  return text(pkg.transport?.type) || 'stdio';
+}
 
 /**
  * One registry entry → candidate, or null when the registry itself does not
@@ -220,16 +413,42 @@ export function registryEntryToCandidate(
   }
 
   // The publisher's own package declaration is better evidence than any
-  // README parse, and it feeds package-identity dedupe.
-  const pkg = server.packages?.find(
+  // README parse, and it feeds package-identity dedupe. A stdio package is
+  // what a generated client config can run; failing that, a package that
+  // starts a local HTTP server still names the package and how to start it.
+  const runnable = (server.packages ?? []).filter(
     (p) =>
-      p.identifier &&
-      (p.transport?.type ?? 'stdio') === 'stdio' &&
-      (p.registryType === 'npm' || p.registryType === 'pypi'),
+      p?.identifier && (p.registryType === 'npm' || p.registryType === 'pypi'),
   );
-  if (pkg?.identifier) {
-    candidate.installCommand = pkg.registryType === 'npm' ? 'npx' : 'uvx';
-    candidate.installPackage = pkg.identifier;
+  const pkg =
+    runnable.find((p) => transportType(p) === 'stdio') ??
+    runnable.find(
+      (p) =>
+        transportType(p) === 'streamable-http' || transportType(p) === 'sse',
+    );
+  const install = pkg ? registryPackageInstall(pkg) : null;
+  if (pkg?.identifier && install) {
+    candidate.installCommand = install.command;
+    candidate.installPackage = text(pkg.identifier);
+    candidate.installArgs = install.args;
+    if (install.needsInput) candidate.installNeedsInput = true;
+    if (install.inexact) candidate.installInexact = true;
+    const type = transportType(pkg);
+    if (type === 'streamable-http' || type === 'sse') {
+      candidate.localHttp = {
+        type,
+        url: text(pkg.transport?.url) || null,
+        headerNames: (Array.isArray(pkg.transport?.headers)
+          ? pkg.transport.headers
+          : []
+        )
+          .map((h) => text(h?.name))
+          .filter(Boolean),
+        sourceUrl: server.name
+          ? `${REGISTRY_BASE}/v0.1/servers/${encodeURIComponent(server.name)}/versions/latest`
+          : null,
+      };
+    }
   }
 
   const remote = server.remotes?.find(

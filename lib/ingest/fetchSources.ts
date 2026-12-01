@@ -7,6 +7,7 @@ import {
   npmObjectToCandidate,
   parseServerList,
   README_SOURCES,
+  REGISTRY_BASE,
   type RegistryEntry,
   registryEntryToCandidate,
 } from './sources';
@@ -47,7 +48,6 @@ async function fetchJson<T>(
   return null;
 }
 
-const REGISTRY_BASE = 'https://registry.modelcontextprotocol.io';
 /** ~100 entries per page; a day's updates run ~1.3k, so this is generous headroom. */
 const REGISTRY_MAX_PAGES = 60;
 

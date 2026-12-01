@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { listingNameFor, selectNewCandidates } from './run';
+import {
+  listingNameFor,
+  newListingInstallColumns,
+  selectNewCandidates,
+} from './run';
 import type { IngestCandidate } from './sources';
 
 const c = (over: Partial<IngestCandidate>): IngestCandidate => ({
@@ -85,5 +89,107 @@ describe('listingNameFor', () => {
         }),
       ),
     ).toBe('Acme MCP');
+  });
+});
+
+describe('newListingInstallColumns', () => {
+  const now = new Date('2026-12-01T00:00:00Z');
+
+  it('stores the declared args at high confidence', () => {
+    expect(
+      newListingInstallColumns(
+        c({
+          installCommand: 'uvx',
+          installPackage: 'weather-mcp',
+          installArgs: ['weather-mcp', 'serve'],
+        }),
+        now,
+      ),
+    ).toEqual({
+      installKind: 'stdio',
+      installCommand: 'uvx',
+      installArgs: '["weather-mcp","serve"]',
+      installPackage: 'weather-mcp',
+      installConfidence: 'high',
+    });
+  });
+
+  it('keeps the bare package default when no args were declared', () => {
+    expect(
+      newListingInstallColumns(
+        c({ installCommand: 'npx', installPackage: '@a/weather' }),
+        now,
+      )?.installArgs,
+    ).toBe('["-y","@a/weather"]');
+  });
+
+  it('marks args that need the user’s own values as medium', () => {
+    expect(
+      newListingInstallColumns(
+        c({
+          installCommand: 'npx',
+          installPackage: '@a/weather',
+          installArgs: ['-y', '@a/weather', '--root', '<folder>'],
+          installNeedsInput: true,
+        }),
+        now,
+      )?.installConfidence,
+    ).toBe('medium');
+  });
+
+  it('turns a local HTTP package into a setup step instead of a stdio config', () => {
+    const cols = newListingInstallColumns(
+      c({
+        name: 'Runner MCP',
+        url: 'https://github.com/Blacksp1d3r/runner-mcp',
+        installCommand: 'uvx',
+        installPackage: 'aifordable-runner-mcp',
+        installArgs: ['aifordable-runner-mcp', 'serve'],
+        localHttp: {
+          type: 'streamable-http',
+          url: 'http://127.0.0.1:8000/mcp',
+          headerNames: ['Authorization'],
+          sourceUrl:
+            'https://registry.modelcontextprotocol.io/v0.1/servers/io.github.Blacksp1d3r%2Frunner-mcp/versions/latest',
+        },
+      }),
+      now,
+    );
+    expect(cols).toMatchObject({
+      installKind: 'stdio',
+      installArgs: '["aifordable-runner-mcp","serve"]',
+      // Low keeps it out of every generated config (isUnverifiedInstall).
+      installConfidence: 'low',
+      setupSteps:
+        '[{"label":"Start the server","command":"uvx aifordable-runner-mcp serve"}]',
+      setupSource: 'extracted',
+      setupSourceUrl:
+        'https://registry.modelcontextprotocol.io/v0.1/servers/io.github.Blacksp1d3r%2Frunner-mcp/versions/latest',
+      setupExtractedAt: now,
+    });
+    expect(cols && 'setupNote' in cols ? cols.setupNote : null).toBe(
+      'Runs as a local Streamable HTTP server, not over stdio. Start it, then add http://127.0.0.1:8000/mcp to your MCP client as a Streamable HTTP server. Your client must send the Authorization header.',
+    );
+    expect(cols).not.toHaveProperty('remoteEndpointUrl');
+  });
+
+  it('quotes placeholder args in the setup command', () => {
+    const cols = newListingInstallColumns(
+      c({
+        installCommand: 'npx',
+        installPackage: '@a/weather',
+        installArgs: ['-y', '@a/weather', '--root', '<folder>'],
+        localHttp: {
+          type: 'sse',
+          url: null,
+          headerNames: [],
+          sourceUrl: null,
+        },
+      }),
+      now,
+    );
+    expect(cols && 'setupSteps' in cols ? cols.setupSteps : null).toBe(
+      `[{"label":"Start the server","command":"npx -y @a/weather --root '<folder>'"}]`,
+    );
   });
 });
