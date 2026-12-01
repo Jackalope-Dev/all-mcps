@@ -16,6 +16,7 @@ import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core';
 import { parseArgsJson } from '../installConfig';
 import { mayReplaceInstall } from '../installSource';
 import { bareName, registryFor } from '../packageRegistry';
+import type { VerificationStatus } from '../stdioVerification';
 import { normalizePackageKey } from '../urlDedup';
 import { newListingInstallColumns } from './installColumns';
 import {
@@ -160,12 +161,29 @@ function currentColumns(row: BackfillListing): InstallColumns {
 type ChangeKind = 'confidence' | 'adds-args' | 'restructured';
 
 /**
- * What the stdio sandbox said about the command we have now: never tested
- * (no stdio_verifications row), a non-ok result (failed, needs credentials,
- * timed out, still pending), or ok. Only ok with tools listed, on the package
- * the listing still claims, counts as proven (`verifiedWorking`).
+ * What the stdio sandbox said about the command we have now:
+ *   never         no stdio_verifications row
+ *   failed        a result that says the command does not work
+ *   inconclusive  a result that does not: needs_credentials (it started and
+ *                 asked for a key), pending (a test in progress), error (the
+ *                 sandbox itself failed), or a status this code does not know
+ *   ok            started; proven only with tools listed, on the package the
+ *                 listing still claims (`verifiedWorking`)
  */
-type SandboxState = 'never' | 'failed' | 'ok';
+type SandboxState = 'never' | 'failed' | 'inconclusive' | 'ok';
+
+/** Sandbox statuses (lib/stdioVerification.ts) that say the command itself does not work. */
+const COMMAND_FAILED: ReadonlySet<string> = new Set([
+  'timeout',
+  'handshake_failed',
+  'install_failed',
+] satisfies VerificationStatus[]);
+
+function sandboxState(status: string | null | undefined): SandboxState {
+  if (status == null) return 'never';
+  if (status === 'ok') return 'ok';
+  return COMMAND_FAILED.has(status) ? 'failed' : 'inconclusive';
+}
 
 export type BackfillChange = {
   id: string;
@@ -189,8 +207,8 @@ export type BackfillChange = {
  * does not ship), so a command that differs from ours is a bigger bet than
  * one that only adds arguments:
  *   skip        none (the default)
- *   unverified  only where our command never passed the sandbox: its result
- *               is not ok, or it was never tested
+ *   unverified  only where our command was never tested or the sandbox says
+ *               it does not work (timeout, handshake_failed, install_failed)
  *   all         every one
  */
 export type RestructuredMode = 'skip' | 'unverified' | 'all';
@@ -267,12 +285,7 @@ export function planRegistryBackfill(
       writeSetup,
       localHttp: Boolean(target.candidate.localHttp),
       needsInput: Boolean(target.candidate.installNeedsInput),
-      sandbox:
-        row.verify_status == null
-          ? 'never'
-          : row.verify_status === 'ok'
-            ? 'ok'
-            : 'failed',
+      sandbox: sandboxState(row.verify_status),
       verifyStatus: row.verify_status ?? null,
     };
     // A command the sandbox installed, started and listed tools from is
@@ -289,7 +302,9 @@ export function planRegistryBackfill(
     if (
       kind === 'restructured' &&
       (restructured === 'skip' ||
-        (restructured === 'unverified' && change.sandbox === 'ok'))
+        (restructured === 'unverified' &&
+          change.sandbox !== 'never' &&
+          change.sandbox !== 'failed'))
     ) {
       plan.skippedRestructured.push(change);
       continue;

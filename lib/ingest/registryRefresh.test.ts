@@ -92,16 +92,20 @@ describe('planRegistryRefresh', () => {
     const plan = planRegistryRefresh(
       CANDIDATES,
       [
-        row('kit-failed', KIT, {
+        row('kit-handshake', KIT, {
           verify_status: 'handshake_failed',
           verify_tool_count: 0,
         }),
+        row('kit-timeout', KIT, { verify_status: 'timeout' }),
+        row('kit-install', KIT, { verify_status: 'install_failed' }),
         row('kit-never', KIT),
       ],
       now,
     );
     expect(plan.changes.map((c) => [c.id, c.kind, c.sandbox])).toEqual([
-      ['kit-failed', 'restructured', 'failed'],
+      ['kit-handshake', 'restructured', 'failed'],
+      ['kit-timeout', 'restructured', 'failed'],
+      ['kit-install', 'restructured', 'failed'],
       ['kit-never', 'restructured', 'never'],
     ]);
     expect(plan.changes[0].after.installArgs).toBe('["-y","video-kit"]');
@@ -121,6 +125,25 @@ describe('planRegistryRefresh', () => {
     expect(plan.skippedVerified.map((c) => c.id)).toEqual(['kit-passed']);
     expect(plan.skippedRestructured.map((c) => c.id)).toEqual([
       'kit-ok-no-tools',
+    ]);
+  });
+
+  it('keeps a restructured command whose result is inconclusive', () => {
+    const plan = planRegistryRefresh(
+      CANDIDATES,
+      [
+        // Started and asked for a key: ours runs.
+        row('kit-creds', KIT, { verify_status: 'needs_credentials' }),
+        row('kit-pending', KIT, { verify_status: 'pending' }),
+        row('kit-error', KIT, { verify_status: 'error' }),
+      ],
+      now,
+    );
+    expect(plan.changes).toEqual([]);
+    expect(plan.skippedRestructured.map((c) => c.id)).toEqual([
+      'kit-creds',
+      'kit-pending',
+      'kit-error',
     ]);
   });
 
@@ -252,6 +275,7 @@ describe('refreshRegistryInstalls', () => {
     row('brain', ['-y', 'brain-scanner'], { verify_status: 'timeout' }),
     row('kit-failed', KIT, { verify_status: 'install_failed' }),
     row('kit-passed', KIT, PASSED),
+    row('kit-creds', KIT, { verify_status: 'needs_credentials' }),
     row('owner', ['-y', 'brain-scanner'], { install_source: 'owner' }),
     row('plain', ['plain-mcp'], { install_command: 'uvx' }),
   ];
@@ -272,13 +296,13 @@ describe('refreshRegistryInstalls', () => {
       deadline: Date.now() + 60_000,
     });
     expect(result).toEqual({
-      matched: 5,
+      matched: 6,
       replaced: 2,
       restructured: 1,
       stamped: 1,
       skippedPerson: 1,
       skippedVerified: 1,
-      skippedRestructured: 0,
+      skippedRestructured: 1,
       deferred: 0,
     });
     expect(get(sqlite, 'brain')).toEqual({
@@ -295,6 +319,11 @@ describe('refreshRegistryInstalls', () => {
       install_args: JSON.stringify(KIT),
       install_source: null,
       status: 'ok',
+    });
+    expect(get(sqlite, 'kit-creds')).toEqual({
+      install_args: JSON.stringify(KIT),
+      install_source: null,
+      status: 'needs_credentials',
     });
     expect(get(sqlite, 'owner')).toEqual({
       install_args: '["-y","brain-scanner"]',

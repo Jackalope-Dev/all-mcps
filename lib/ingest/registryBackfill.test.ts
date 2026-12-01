@@ -243,7 +243,13 @@ describe('planRegistryBackfill', () => {
     const rows = [
       kit('never'),
       kit('failed', { verify_status: 'install_failed', verify_tool_count: 0 }),
+      kit('timeout', { verify_status: 'timeout' }),
+      kit('handshake', { verify_status: 'handshake_failed' }),
+      // It started and asked for a key: ours works, it is not a failure.
       kit('creds', { verify_status: 'needs_credentials' }),
+      // A test in progress, and the sandbox's own error: no verdict yet.
+      kit('pending', { verify_status: 'pending' }),
+      kit('error', { verify_status: 'error' }),
       // Started but listed no tools: not proven, but it did not fail either.
       kit('ok-no-tools', { verify_status: 'ok', verify_tool_count: 0 }),
       kit('passed', {
@@ -253,14 +259,14 @@ describe('planRegistryBackfill', () => {
       }),
     ];
     const ids = (cs: { id: string }[]) => cs.map((c) => c.id);
+    const written = ['never', 'failed', 'timeout', 'handshake'];
+    const inconclusive = ['creds', 'pending', 'error', 'ok-no-tools'];
 
     const skip = planRegistryBackfill(index, rows);
     expect(skip.changes).toEqual([]);
     expect(ids(skip.skippedRestructured)).toEqual([
-      'never',
-      'failed',
-      'creds',
-      'ok-no-tools',
+      ...written,
+      ...inconclusive,
     ]);
     expect(ids(skip.skippedVerified)).toEqual(['passed']);
 
@@ -272,19 +278,22 @@ describe('planRegistryBackfill', () => {
     ).toEqual([
       ['never', 'never', null],
       ['failed', 'failed', 'install_failed'],
-      ['creds', 'failed', 'needs_credentials'],
+      ['timeout', 'failed', 'timeout'],
+      ['handshake', 'failed', 'handshake_failed'],
     ]);
     expect(unverified.changes.every((c) => c.commandChanged)).toBe(true);
-    expect(ids(unverified.skippedRestructured)).toEqual(['ok-no-tools']);
+    expect(
+      unverified.skippedRestructured.map((c) => [c.id, c.sandbox]),
+    ).toEqual([
+      ['creds', 'inconclusive'],
+      ['pending', 'inconclusive'],
+      ['error', 'inconclusive'],
+      ['ok-no-tools', 'ok'],
+    ]);
     expect(ids(unverified.skippedVerified)).toEqual(['passed']);
 
     const all = planRegistryBackfill(index, rows, { restructured: 'all' });
-    expect(ids(all.changes)).toEqual([
-      'never',
-      'failed',
-      'creds',
-      'ok-no-tools',
-    ]);
+    expect(ids(all.changes)).toEqual([...written, ...inconclusive]);
     expect(ids(all.skippedVerified)).toEqual(['passed']);
   });
 

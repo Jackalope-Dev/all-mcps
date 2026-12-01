@@ -32,13 +32,15 @@
  *                      order would change (by default only added arguments and
  *                      confidence changes are written)
  *   --include-restructured=unverified
- *                      write those only where our current command never passed
- *                      the sandbox: its stdio_verifications status is anything
- *                      but ok (install_failed, handshake_failed, timeout,
- *                      needs_credentials, error, pending), or it was never
- *                      tested. Rows that passed stay as they are. Their
- *                      sandbox result is cleared so the new command is tested
- *                      next. Ingest's registry refresh applies the same rule.
+ *                      write those only where our current command was never
+ *                      tested or the sandbox says it does not work
+ *                      (stdio_verifications status timeout, handshake_failed,
+ *                      install_failed). Passing rows, and inconclusive ones
+ *                      (needs_credentials: it started; pending: a test in
+ *                      progress; error: the sandbox failed), stay as they are.
+ *                      Written rows have their sandbox result cleared so the
+ *                      new command is tested next. Ingest's registry refresh
+ *                      applies the same rule.
  *   --samples <n>      sample diffs to print (default 20)
  *
  * Export query for --listings: BACKFILL_LISTING_SELECT in
@@ -212,7 +214,7 @@ async function main() {
     `  same command, arguments added: ${count((x) => x.kind === 'adds-args')}`,
     `  different command, package or arguments: ${count((x) => x.kind === 'restructured')}`,
     `    never tested: ${count((x) => x.kind === 'restructured' && x.sandbox === 'never')}`,
-    `    sandbox result not ok: ${byStatus(c.filter((x) => x.kind === 'restructured' && x.sandbox === 'failed'))}`,
+    `    sandbox says it does not work: ${byStatus(c.filter((x) => x.kind === 'restructured' && x.sandbox === 'failed'))}`,
     `  confidence only: ${count((x) => x.kind === 'confidence')}`,
     `  sandbox verdict cleared (command changed): ${count((x) => x.commandChanged)}`,
     `  needs the user's own values (<placeholders> in the command): ${count((x) => /<[^>]+>/.test(x.after.installArgs ?? ''))}`,
