@@ -27,8 +27,9 @@
  *   --out <file>       SQL output path (default .backfill/registry-installs-<date>.sql)
  *
  *   --include-verified also replace commands the sandbox proved start (skipped by default)
- *   --skip-restructured only add arguments / change confidence; leave rows whose
- *                      command, package or argument order would change
+ *   --include-restructured also write rows whose command, package or argument
+ *                      order would change (by default only added arguments and
+ *                      confidence changes are written)
  *
  * Export query for --listings (after the migration; before it, use
  * NULL AS install_source):
@@ -178,10 +179,11 @@ async function main() {
   const planned = planRegistryBackfill(index, listings, {
     includeVerified: process.argv.includes('--include-verified'),
   });
-  // Some declarations are wrong (an executable the package does not ship,
-  // the package named twice); this keeps only the changes that add to the
-  // command we already have.
-  const skipRestructured = process.argv.includes('--skip-restructured');
+  // Some declarations are wrong (an executable the package does not ship),
+  // so by default only changes that add to the command we already have are
+  // written; the rest are listed for review.
+  const skipRestructured = !process.argv.includes('--include-restructured');
+  const restructured = planned.changes.filter((x) => x.kind === 'restructured');
   const plan = skipRestructured
     ? {
         ...planned,
@@ -206,14 +208,16 @@ async function main() {
     `skipped, our command passed the sandbox (ok, tools listed) and the registry's differs: ${plan.skippedVerified.length}${process.argv.includes('--include-verified') ? '' : ' (--include-verified to replace them too)'}`,
     `already the registry install (install_source stamped): ${plan.agree.length}`,
     ...(skipRestructured
-      ? [`skipped, --skip-restructured: ${planned.changes.length - c.length}`]
+      ? [
+          `skipped, different command, package or arguments: ${restructured.length} (--include-restructured to write them)`,
+        ]
       : []),
     `install replaced: ${c.length}`,
     `  same command, arguments added: ${count((x) => x.kind === 'adds-args')}`,
     `  different command, package or arguments: ${count((x) => x.kind === 'restructured')}`,
     `  confidence only: ${count((x) => x.kind === 'confidence')}`,
     `  sandbox verdict cleared (command changed): ${count((x) => x.commandChanged)}`,
-    `  needs the user's own values (<placeholders>): ${count((x) => x.needsInput)}`,
+    `  needs the user's own values (<placeholders> in the command): ${count((x) => /<[^>]+>/.test(x.after.installArgs ?? ''))}`,
     `  local HTTP/SSE server (low confidence): ${count((x) => x.localHttp)}, setup step written: ${count((x) => x.writeSetup)}`,
   ];
   const header = [
@@ -227,12 +231,12 @@ async function main() {
   console.log('');
   for (const l of summary) console.log(l);
   console.log(
-    `\nSample diffs (${Math.min(SAMPLE_DIFFS, c.length)} of ${c.length}):`,
+    `\nSample diffs (${SAMPLE_DIFFS}; restructured ones are not written unless --include-restructured):`,
   );
   // Spread the sample over the kinds of change rather than the first 20 ids.
   const sample = [
     ...c.filter((x) => x.kind === 'adds-args' && !x.localHttp).slice(0, 7),
-    ...c.filter((x) => x.kind === 'restructured' && !x.localHttp).slice(0, 7),
+    ...restructured.filter((x) => !x.localHttp).slice(0, 7),
     ...c.filter((x) => x.localHttp).slice(0, 3),
     ...c.filter((x) => x.kind === 'confidence' && !x.localHttp).slice(0, 3),
   ].slice(0, SAMPLE_DIFFS);
