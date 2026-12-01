@@ -146,3 +146,136 @@ describe('callMcpEndpoint block signals for the health-cron backoff', () => {
     );
   });
 });
+
+describe('callMcpEndpoint tools/list pagination', () => {
+  type Page = { tools: { name: string }[]; nextCursor?: string } | 'fail';
+
+  /**
+   * A server that answers initialize, accepts the initialized notification,
+   * and serves tools/list from `pages`, keyed by the cursor it was sent
+   * ('' for the first page).
+   */
+  function pagedServer(pages: (cursor: string) => Page) {
+    const listCalls: { cursor: string; session?: string }[] = [];
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      const json = (payload: unknown) =>
+        new Response(JSON.stringify(payload), {
+          status: 200,
+          headers: {
+            'content-type': 'application/json',
+            'mcp-session-id': 'sess-1',
+          },
+        });
+      if (body.method === 'initialize') {
+        return json({
+          jsonrpc: '2.0',
+          id: body.id,
+          result: { serverInfo: { name: 'paged', version: '1.0.0' } },
+        });
+      }
+      if (body.method === 'notifications/initialized') {
+        return new Response(null, { status: 202 });
+      }
+      const cursor = body.params?.cursor ?? '';
+      const headers = new Headers(init?.headers);
+      listCalls.push({
+        cursor,
+        session: headers.get('mcp-session-id') ?? undefined,
+      });
+      const page = pages(cursor);
+      if (page === 'fail') return new Response('boom', { status: 500 });
+      return json({ jsonrpc: '2.0', id: body.id, result: page });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return listCalls;
+  }
+
+  const tools = (prefix: string, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ name: `${prefix}${i}` }));
+
+  it('follows nextCursor on the same session until the last page', async () => {
+    const calls = pagedServer((cursor) => {
+      if (cursor === '') return { tools: tools('a', 40), nextCursor: 'c40' };
+      if (cursor === 'c40') return { tools: tools('b', 40), nextCursor: 'c80' };
+      return { tools: tools('c', 5) };
+    });
+    const r = await callMcpEndpoint(URL);
+    expect(r.ok).toBe(true);
+    expect(r.tools).toHaveLength(85);
+    expect(r.tools?.at(-1)?.name).toBe('c4');
+    expect(calls.map((c) => c.cursor)).toEqual(['', 'c40', 'c80']);
+    expect(calls.every((c) => c.session === 'sess-1')).toBe(true);
+    expect(r.result).toMatchObject({ tools: expect.any(Array) });
+    expect(r.result).not.toHaveProperty('nextCursor');
+  });
+
+  it('stops at a repeated cursor instead of looping', async () => {
+    const calls = pagedServer((cursor) =>
+      cursor === ''
+        ? { tools: tools('a', 2), nextCursor: 'same' }
+        : { tools: tools(`p${calls.length}-`, 2), nextCursor: 'same' },
+    );
+    const r = await callMcpEndpoint(URL);
+    expect(r.ok).toBe(true);
+    expect(calls.map((c) => c.cursor)).toEqual(['', 'same']);
+    expect(r.tools).toHaveLength(4);
+  });
+
+  it('stops when a page repeats tools it already sent', async () => {
+    let n = 0;
+    const calls = pagedServer(() => ({
+      tools: tools('a', 3),
+      nextCursor: `fresh-${n++}`,
+    }));
+    const r = await callMcpEndpoint(URL);
+    expect(calls).toHaveLength(2);
+    expect(r.tools).toHaveLength(3);
+  });
+
+  it('reads at most 20 pages and reports the unread cursor', async () => {
+    const calls = pagedServer((cursor) => {
+      const page = cursor === '' ? 0 : Number(cursor);
+      return { tools: tools(`p${page}-`, 2), nextCursor: String(page + 1) };
+    });
+    const r = await callMcpEndpoint(URL);
+    expect(calls).toHaveLength(20);
+    expect(r.tools).toHaveLength(40);
+    expect(r.result).toMatchObject({ nextCursor: '20' });
+  });
+
+  it('keeps the pages it read when a later page fails', async () => {
+    const calls = pagedServer((cursor) => {
+      if (cursor === '') return { tools: tools('a', 40), nextCursor: 'c40' };
+      if (cursor === 'c40') return { tools: tools('b', 40), nextCursor: 'c80' };
+      return 'fail';
+    });
+    const r = await callMcpEndpoint(URL);
+    expect(r.ok).toBe(true);
+    expect(calls).toHaveLength(3);
+    expect(r.tools).toHaveLength(80);
+    expect(r.result).toMatchObject({ nextCursor: 'c80' });
+  });
+
+  it('returns only the requested page when the caller names a cursor', async () => {
+    const calls = pagedServer((cursor) => ({
+      tools: tools(cursor, 2),
+      nextCursor: 'next',
+    }));
+    const r = await callMcpEndpoint(URL, { params: { cursor: 'c40' } });
+    expect(calls.map((c) => c.cursor)).toEqual(['c40']);
+    expect(r.tools).toHaveLength(2);
+    expect(r.result).toMatchObject({ nextCursor: 'next' });
+  });
+
+  it('does not page methods other than tools/list', async () => {
+    const calls = pagedServer(() => ({
+      tools: tools('a', 2),
+      nextCursor: 'next',
+    }));
+    const r = await callMcpEndpoint(URL, { method: 'resources/list' });
+    expect(calls).toHaveLength(1);
+    expect(r.tools).toBeUndefined();
+    expect(r.result).toMatchObject({ nextCursor: 'next' });
+  });
+});
