@@ -19,6 +19,12 @@ type McpTool = {
 const PROTOCOL_VERSION = '2025-06-18';
 const CLIENT_INFO = { name: 'AllMCPs Inspector', version: '1.0.0' };
 const TIMEOUT_MS = 12000;
+/**
+ * tools/list pages read per handshake. A server that pages its tools (Bitpont
+ * sends 40 per page) is followed through nextCursor up to this many pages;
+ * the cap and the repeated-cursor check stop a buggy server from looping.
+ */
+const MAX_TOOL_PAGES = 20;
 
 export type McpResult = {
   ok: boolean;
@@ -115,6 +121,7 @@ async function rpc(
   id: number,
   headers: Record<string, string>,
   sessionId?: string,
+  timeoutMs = TIMEOUT_MS,
 ): Promise<{
   msg: any;
   status: number;
@@ -134,7 +141,7 @@ async function rpc(
     method: 'POST',
     headers: h,
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const returnedSession = res.headers.get('mcp-session-id') || sessionId;
   const retryAfterSeconds = parseRetryAfter(res.headers.get('retry-after'));
@@ -176,6 +183,58 @@ async function rpc(
     sessionId: returnedSession || undefined,
     retryAfterSeconds,
   };
+}
+
+/**
+ * Follow tools/list's nextCursor (MCP pagination) on the same session and
+ * return the first page's result with every page's tools. The later pages
+ * share one TIMEOUT_MS budget, so paging adds at most one timeout to a
+ * handshake. A page that fails, times out, repeats a cursor or adds no new
+ * tool ends the walk with the pages already read: a partial list is better
+ * than reporting a working server as broken, and the next check tries again.
+ * nextCursor is left on the result only when the walk stopped early.
+ */
+async function readRemainingToolPages(
+  endpoint: string,
+  first: { tools: any[]; nextCursor?: unknown },
+  headers: Record<string, string>,
+  sessionId?: string,
+): Promise<Record<string, unknown>> {
+  const tools = [...first.tools];
+  const names = new Set(tools.map((t) => String(t?.name)));
+  const seen = new Set<string>();
+  const deadline = Date.now() + TIMEOUT_MS;
+  let cursor = typeof first.nextCursor === 'string' ? first.nextCursor : '';
+  for (let page = 2; cursor && page <= MAX_TOOL_PAGES; page++) {
+    const remaining = deadline - Date.now();
+    if (seen.has(cursor) || remaining <= 0) break;
+    seen.add(cursor);
+    const id = page + 1;
+    let msg: any;
+    try {
+      ({ msg } = await rpc(
+        endpoint,
+        { jsonrpc: '2.0', id, method: 'tools/list', params: { cursor } },
+        id,
+        headers,
+        sessionId,
+        remaining,
+      ));
+    } catch {
+      break;
+    }
+    if (!Array.isArray(msg?.result?.tools)) break;
+    const fresh = (msg.result.tools as any[]).filter(
+      (t) => !names.has(String(t?.name)),
+    );
+    if (fresh.length === 0) break;
+    for (const t of fresh) names.add(String(t?.name));
+    tools.push(...fresh);
+    const next = msg.result.nextCursor;
+    cursor = typeof next === 'string' ? next : '';
+  }
+  const { nextCursor: _firstCursor, ...rest } = first;
+  return cursor ? { ...rest, tools, nextCursor: cursor } : { ...rest, tools };
 }
 
 /**
@@ -295,16 +354,32 @@ export async function callMcpEndpoint(
         serverInfo,
       };
 
+    let result = call.msg.result;
+    // A caller that names a cursor (the inspector, paging by hand) gets just
+    // that page; otherwise read every page so the stored list is complete.
+    if (
+      method === 'tools/list' &&
+      Array.isArray(result?.tools) &&
+      !(opts.params as { cursor?: unknown } | undefined)?.cursor
+    ) {
+      result = await readRemainingToolPages(
+        targetUrl,
+        result,
+        headers,
+        session,
+      );
+    }
+
     const tools =
-      method === 'tools/list' && Array.isArray(call.msg.result?.tools)
-        ? (call.msg.result.tools as any[]).map((t) => ({
+      method === 'tools/list' && Array.isArray(result?.tools)
+        ? (result.tools as any[]).map((t) => ({
             name: String(t.name),
             description: t.description ? String(t.description) : undefined,
             inputSchema: t.inputSchema,
           }))
         : undefined;
 
-    return { ok: true, serverInfo, tools, result: call.msg.result };
+    return { ok: true, serverInfo, tools, result };
   } catch (e: any) {
     const msg =
       e?.name === 'TimeoutError'
