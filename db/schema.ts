@@ -294,6 +294,14 @@ export const servers = sqliteTable(
     installPackage: text('install_package'),
     /** high | medium | low — how trustworthy the cached install hint is. */
     installConfidence: text('install_confidence'),
+    /**
+     * Who wrote the install_* columns: registry | owner | admin | readme |
+     * llm | heuristic; null = written before this was tracked. Decides which
+     * writer may replace them (lib/installSource.ts): an automated README or
+     * LLM pick never replaces the publisher's registry declaration, an
+     * owner's approved command or an admin's.
+     */
+    installSource: text('install_source'),
     /** Ranking signal: one view per hashed IP per listing per VIEW_RECOUNT_WINDOW (app/api/mcp/[id]/metric). Internal only — ranking, sorts and indexes read this. */
     views: integer('views').notNull().default(0),
     /** Public view count: every non-bot listing page load. Shown on listings, cards, badges and the owner dashboard; never used for ranking (easy to inflate). */

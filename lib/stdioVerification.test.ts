@@ -121,4 +121,28 @@ assert(
 );
 assert(nextFailureCount('timeout', 5) === 0, 'A timeout resets the streak');
 
+// 9. A declared install (registry, owner, admin) is not a guess: the sandbox
+//    reports its failure but never clears it (lib/installSource.ts).
+for (const installSource of ['registry', 'owner', 'admin']) {
+  const d = decideGuessRetirement({
+    ...retirable,
+    installSource,
+    failures: 99,
+    packageMissing: true,
+  });
+  assert(
+    !d.retire && d.reason === 'declared',
+    `A ${installSource} install must survive sandbox failures`,
+  );
+}
+assert(
+  decideGuessRetirement({ ...retirable, setupSource: 'owner' }).reason ===
+    'declared',
+  "An install kept with the owner's setup steps must survive too",
+);
+assert(
+  decideGuessRetirement({ ...retirable, installSource: 'readme' }).retire,
+  'A README pick is still a guess the sandbox can retire',
+);
+
 console.log('All stdio verification guess-retirement tests passed.');

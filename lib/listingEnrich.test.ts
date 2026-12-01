@@ -6,6 +6,7 @@ import {
   extractReadmeTitle,
   humanizeSlug,
   logoSourcePriority,
+  resolveInstallFromSignals,
 } from './listingEnrich';
 
 // Basic assertions runner for node execution
@@ -269,6 +270,30 @@ assert(
     readme: null,
   }) === 'Fiuto MCP',
   'Should use the registrable domain label, not a generic subdomain',
+);
+
+// resolveInstallFromSignals says where its install came from, so the enrich
+// cron can't replace a registry, owner or admin install (lib/installSource.ts).
+const listing = {
+  id: 'brain-scanner',
+  name: 'Brain Scanner',
+  url: 'https://github.com/brainscanner/brain-scanner',
+  description: 'Scans brains.',
+};
+assert(
+  resolveInstallFromSignals({
+    ...listing,
+    readme: 'Run it:\n\n```\nnpx -y brain-scanner-mcp\n```',
+  })?.installSource === 'readme',
+  'A README install is tagged readme',
+);
+assert(
+  resolveInstallFromSignals({
+    ...listing,
+    url: 'https://mcp.brainscanner.dev/mcp',
+    readme: null,
+  })?.installSource === 'heuristic',
+  'An endpoint-shaped URL is tagged heuristic',
 );
 
 console.log('ALL TESTS PASSED SUCCESSFULLY!');

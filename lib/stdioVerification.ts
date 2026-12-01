@@ -23,6 +23,8 @@
  * only 404/410/451 mean "gone" and a timeout or 5xx means the check failed.
  */
 
+import { mayReplaceInstall } from './installSource';
+
 export type VerificationStatus =
   | 'ok'
   | 'needs_credentials'
@@ -43,6 +45,9 @@ export type GuessRetirementInput = {
   failures: number;
   /** The registry says this package does not exist (an independent signal). */
   packageMissing: boolean;
+  /** Who wrote the install (lib/installSource.ts). */
+  installSource?: string | null;
+  setupSource?: string | null;
 };
 
 export type GuessRetirementDecision = {
@@ -51,6 +56,7 @@ export type GuessRetirementDecision = {
   reason:
     | 'not-a-failure'
     | 'llm-confirmed'
+    | 'declared'
     | 'stale-result'
     | 'no-package'
     | 'insufficient-evidence'
@@ -80,6 +86,13 @@ export function decideGuessRetirement(
   // configuration the sandbox can't supply.
   if (input.installExtractedAt != null) {
     return { retire: false, reason: 'llm-confirmed' };
+  }
+
+  // The publisher's registry declaration, the owner's command or an admin's
+  // is not a guess: no automated pass clears it (lib/installSource.ts). A
+  // failure there is shown on the listing for a person to act on.
+  if (!mayReplaceInstall(input, 'heuristic')) {
+    return { retire: false, reason: 'declared' };
   }
 
   if (!input.currentPackage) {

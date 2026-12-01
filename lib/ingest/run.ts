@@ -7,6 +7,7 @@ import { cleanListingDescription } from '../description';
 import { parseServerName } from '../displayName';
 import { isGenericListingName } from '../genericName';
 import { toCachedInstallFields } from '../installConfig';
+import type { InstallSource } from '../installSource';
 import { fetchGithubRepo, parseGithubUrl } from '../listingEnrich';
 import { buildListingSlug } from '../listingIntake';
 import { alignListings } from '../listingReview';
@@ -288,7 +289,16 @@ export function newListingInstallColumns(c: IngestCandidate, now: Date) {
     source: 'submitted',
   });
   if (!install) return null;
-  if (!c.localHttp || c.remoteEndpointUrl) return install;
+  const declared = {
+    ...install,
+    // The registry entry is the publisher's declaration: later README and LLM
+    // picks may not replace it (lib/installSource.ts). An npm hit only names
+    // the package; the runner and args around it are our guess.
+    installSource: (c.source === 'official-registry'
+      ? 'registry'
+      : 'heuristic') satisfies InstallSource,
+  };
+  if (!c.localHttp || c.remoteEndpointUrl) return declared;
 
   const transport = TRANSPORT_NAMES[c.localHttp.type];
   const url = c.localHttp.url;
@@ -306,7 +316,7 @@ export function newListingInstallColumns(c: IngestCandidate, now: Date) {
     .join(' ')
     .slice(0, 400);
   return {
-    ...install,
+    ...declared,
     setupSteps: serializeSetupSteps([
       {
         label: 'Start the server',

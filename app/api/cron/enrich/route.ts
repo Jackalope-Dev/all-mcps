@@ -9,6 +9,7 @@ import { isCronAuthorized } from '../../../../lib/cronAuth';
 import { cronServerColumns } from '../../../../lib/cronServerColumns';
 import { cleanListingDescription } from '../../../../lib/description';
 import { getGithubToken } from '../../../../lib/githubAuth';
+import { mayReplaceInstall } from '../../../../lib/installSource';
 import {
   descriptionNeedsClean,
   extractCandidateImagesFromReadme,
@@ -340,13 +341,18 @@ export async function POST(req: Request) {
           description,
           readme: null,
         });
-        if (install && !server.installKind) {
+        if (
+          install &&
+          !server.installKind &&
+          mayReplaceInstall(server, install.installSource)
+        ) {
           Object.assign(updates, {
             installKind: install.installKind,
             installCommand: install.installCommand,
             installArgs: install.installArgs,
             installPackage: install.installPackage,
             installConfidence: install.installConfidence,
+            installSource: install.installSource,
           });
           stats.installSet++;
         }
@@ -512,13 +518,16 @@ export async function POST(req: Request) {
               description,
               readme,
             });
-            if (install) {
+            // A README parse never replaces the registry's, the owner's or
+            // an admin's install (lib/installSource.ts).
+            if (install && mayReplaceInstall(server, install.installSource)) {
               Object.assign(updates, {
                 installKind: install.installKind,
                 installCommand: install.installCommand,
                 installArgs: install.installArgs,
                 installPackage: install.installPackage,
                 installConfidence: install.installConfidence,
+                installSource: install.installSource,
               });
               stats.installSet++;
             }
