@@ -247,8 +247,27 @@ function sqlStr(v: string | null | undefined): string {
   return v == null ? 'NULL' : `'${v.replace(/'/g, "''")}'`;
 }
 
-/** Owner and admin installs stay theirs even if one was written after the export. */
-const NOT_A_PERSON = `coalesce(install_source, '') NOT IN ('owner', 'admin') AND coalesce(setup_source, '') NOT IN ('owner', 'admin')`;
+/**
+ * Owner and admin installs stay theirs even if one was written after the
+ * export. install_source lives in listing_signals (servers is at D1's column
+ * cap); setup_source is on servers.
+ */
+const NOT_A_PERSON =
+  `coalesce(servers.setup_source, '') NOT IN ('owner', 'admin') AND NOT EXISTS ` +
+  `(SELECT 1 FROM listing_signals AS ls_src WHERE ls_src.server_id = servers.id AND ls_src.install_source IN ('owner', 'admin'))`;
+
+/** install_source = 'registry' for the guarded servers rows `where` selects (listing_signals rows may not exist yet). */
+function stampRegistry(where: string): string {
+  return (
+    `INSERT INTO listing_signals (server_id, install_source) ` +
+    `SELECT servers.id, 'registry' FROM servers WHERE ${where} AND ${NOT_A_PERSON} ` +
+    `ON CONFLICT(server_id) DO UPDATE SET install_source = excluded.install_source;`
+  );
+}
+
+/** The listing now carries the registry install (its stamp landed). */
+const isRegistry = (id: string) =>
+  `EXISTS (SELECT 1 FROM listing_signals WHERE server_id = ${sqlStr(id)} AND install_source = 'registry')`;
 
 const STAMP_CHUNK = 200;
 
@@ -262,12 +281,12 @@ export function backfillStatements(plan: BackfillPlan): string[] {
         `install_command = ${sqlStr(a.installCommand)}, ` +
         `install_args = ${sqlStr(a.installArgs)}, ` +
         `install_package = ${sqlStr(a.installPackage)}, ` +
-        `install_confidence = ${sqlStr(a.installConfidence)}, ` +
-        `install_source = 'registry'` +
+        `install_confidence = ${sqlStr(a.installConfidence)}` +
         // The sandbox's "installed but never finished the handshake" was
         // about the old command, often the very argument now added.
         (c.commandChanged ? ', install_needs_config = NULL' : '') +
         ` WHERE id = ${sqlStr(c.id)} AND ${NOT_A_PERSON};`,
+      stampRegistry(`servers.id = ${sqlStr(c.id)}`),
     );
     if (c.writeSetup && 'setupSteps' in a) {
       const extractedAt = Math.floor(a.setupExtractedAt.getTime() / 1000);
@@ -276,15 +295,14 @@ export function backfillStatements(plan: BackfillPlan): string[] {
           `setup_note = ${sqlStr(a.setupNote)}, ` +
           `setup_source_url = ${sqlStr(a.setupSourceUrl)}, ` +
           `setup_source = 'extracted', setup_extracted_at = ${extractedAt} ` +
-          `WHERE id = ${sqlStr(c.id)} AND setup_steps IS NULL AND install_source = 'registry';`,
+          `WHERE id = ${sqlStr(c.id)} AND setup_steps IS NULL AND ${isRegistry(c.id)};`,
       );
     }
     // The sandbox only retests on its 7/30-day windows; no row reads as
     // never tested, which the batch picks up first (as approve_edit does).
     if (c.commandChanged) {
       out.push(
-        `DELETE FROM stdio_verifications WHERE server_id = ${sqlStr(c.id)} ` +
-          `AND EXISTS (SELECT 1 FROM servers WHERE id = ${sqlStr(c.id)} AND install_source = 'registry');`,
+        `DELETE FROM stdio_verifications WHERE server_id = ${sqlStr(c.id)} AND ${isRegistry(c.id)};`,
       );
     }
   }
@@ -293,9 +311,7 @@ export function backfillStatements(plan: BackfillPlan): string[] {
       .slice(i, i + STAMP_CHUNK)
       .map(sqlStr)
       .join(', ');
-    out.push(
-      `UPDATE servers SET install_source = 'registry' WHERE id IN (${ids}) AND ${NOT_A_PERSON};`,
-    );
+    out.push(stampRegistry(`servers.id IN (${ids})`));
   }
   return out;
 }

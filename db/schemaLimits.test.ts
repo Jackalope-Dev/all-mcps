@@ -10,6 +10,14 @@ import * as schema from './schema';
  */
 const D1_MAX_COLUMNS = 100;
 
+/**
+ * Columns production has that the schema does not declare. servers still
+ * carries a legacy `updated_at`, so 99 declared columns is 100 in D1: the
+ * Dec 2026 install_source migration passed this test and failed in
+ * production.
+ */
+const UNDECLARED_COLUMNS: Record<string, number> = { servers: 1 };
+
 describe('D1 column cap', () => {
   const tables = (Object.values(schema) as unknown[]).filter(
     (v): v is SQLiteTable => v instanceof SQLiteTable,
@@ -20,7 +28,9 @@ describe('D1 column cap', () => {
       getTableConfig(t).name,
       getTableConfig(t).columns.length,
     ]),
-  )('%s has at most 100 columns', (_name, count) => {
-    expect(count).toBeLessThanOrEqual(D1_MAX_COLUMNS);
+  )('%s has at most 100 columns', (name, count) => {
+    expect(count + (UNDECLARED_COLUMNS[name] ?? 0)).toBeLessThanOrEqual(
+      D1_MAX_COLUMNS,
+    );
   });
 });

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "df606ca5-9d9e-4ce5-acb2-71df42513e20",
+  "id": "86cf4965-cb3b-43da-ba68-cbcc30363a4d",
   "prevId": "65262e18-705f-481a-9502-c341e47a9de0",
   "tables": {
     "accounts": {
@@ -1669,6 +1669,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "install_source": {
+          "name": "install_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -2706,13 +2713,6 @@
         },
         "install_confidence": {
           "name": "install_confidence",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "install_source": {
-          "name": "install_source",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

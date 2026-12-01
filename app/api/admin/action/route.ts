@@ -35,6 +35,10 @@ import {
   personInstallColumns,
 } from '../../../../lib/installSource';
 import {
+  readInstallSource,
+  updateServerAndInstallSource,
+} from '../../../../lib/installSourceSql';
+import {
   approvePendingListing,
   rejectPendingListing,
 } from '../../../../lib/listingApproval';
@@ -404,11 +408,23 @@ export async function POST(req: Request) {
         );
       }
 
-      const updateResult = await db
-        .update(servers)
-        .set(updates)
-        .where(eq(servers.id, id))
-        .returning();
+      // Who wrote the install lives in listing_signals (servers is at D1's
+      // column cap); both land in one batch.
+      const { installSource, ...serverUpdates } = updates;
+      const [updateResult] = (await db.batch([
+        db
+          .update(servers)
+          .set(serverUpdates)
+          .where(eq(servers.id, id))
+          .returning({ id: servers.id }),
+        ...(installSource === undefined
+          ? []
+          : [
+              upsertSignals(db, id, {
+                installSource: installSource as string | null,
+              }),
+            ]),
+      ] as any)) as [{ id: string }[]];
 
       if (updateResult.length === 0) {
         return NextResponse.json(
@@ -676,7 +692,11 @@ export async function POST(req: Request) {
 
       updates.installExtractedAt = now;
       const install = content.install;
-      if (!mayReplaceInstall(server, 'llm')) {
+      const owner = {
+        setupSource: server.setupSource,
+        installSource: await readInstallSource(db, id),
+      };
+      if (!mayReplaceInstall(owner, 'llm')) {
         // The registry's, owner's or admin's install stays (lib/installSource.ts).
       } else if (install) {
         updates.installSource = 'llm';
@@ -717,7 +737,7 @@ export async function POST(req: Request) {
       });
       if (tags) updates.tags = JSON.stringify(tags);
 
-      await db.update(servers).set(updates).where(eq(servers.id, id));
+      await updateServerAndInstallSource(db, id, updates);
 
       refreshListingPageInBackground(id);
       return NextResponse.json({
@@ -757,7 +777,10 @@ export async function POST(req: Request) {
       if (action === 'approve_edit') {
         // Arrays must be JSON-stringified for text columns — never spread raw arrays into D1.
         const fieldUpdates: Record<string, unknown> = {
-          ...pendingRevisionToDbPatch(pending.proposed, new Date(), server),
+          ...pendingRevisionToDbPatch(pending.proposed, new Date(), {
+            ...server,
+            installSource: await readInstallSource(db, id),
+          }),
           pendingRevision: null,
         };
         if ('websiteUrl' in pending.proposed) {
@@ -765,7 +788,7 @@ export async function POST(req: Request) {
           fieldUpdates.websiteBacklinkOk = false;
           fieldUpdates.reciprocalBadgeOk = server.readmeBadgeOk;
         }
-        await db.update(servers).set(fieldUpdates).where(eq(servers.id, id));
+        await updateServerAndInstallSource(db, id, fieldUpdates);
         // A new endpoint starts with no backoff; handshake it now rather than
         // on the cron's next pass, after the response is sent.
         if (

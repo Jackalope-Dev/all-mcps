@@ -1,4 +1,7 @@
+import { DatabaseSync } from 'node:sqlite';
+import { getTableConfig } from 'drizzle-orm/sqlite-core';
 import { describe, expect, it } from 'vitest';
+import { listingSignals, servers, stdioVerifications } from '../../db/schema';
 import {
   type BackfillListing,
   backfillStatements,
@@ -231,47 +234,102 @@ describe('planRegistryBackfill', () => {
 });
 
 describe('backfillStatements', () => {
-  it('writes the install, guards people, clears the sandbox verdict and stamps agreements', () => {
-    const plan = planRegistryBackfill(index, [
-      row({
-        id: "o'brain",
-        install_args: '["-y","brain-scanner"]',
-        install_package: 'brain-scanner',
-      }),
-      row({
-        id: 'files',
-        install_args: '["-y","@files/server","<allowed_directory>"]',
-        install_package: '@files/server',
-      }),
-      row({
-        id: 'runner',
-        install_command: 'uvx',
-        install_args: '["runner-mcp","serve"]',
-        install_package: 'runner-mcp',
-      }),
-      row({
-        id: 'same',
-        install_command: 'uvx',
-        install_args: '["plain-mcp"]',
-        install_package: 'plain-mcp',
-      }),
-    ]);
-    const sql = backfillStatements(plan);
-    expect(sql[0]).toBe(
-      `UPDATE servers SET install_kind = 'stdio', install_command = 'npx', install_args = '["-y","brain-scanner","mcp"]', install_package = 'brain-scanner', install_confidence = 'high', install_source = 'registry', install_needs_config = NULL WHERE id = 'o''brain' AND coalesce(install_source, '') NOT IN ('owner', 'admin') AND coalesce(setup_source, '') NOT IN ('owner', 'admin');`,
+  // Run the SQL for real: servers, listing_signals and stdio_verifications
+  // with the schema's columns, in SQLite.
+  function database() {
+    const db = new DatabaseSync(':memory:');
+    for (const table of [servers, listingSignals, stdioVerifications]) {
+      const { name, columns } = getTableConfig(table);
+      const key = name === 'listing_signals' ? 'server_id' : 'id';
+      db.exec(
+        `CREATE TABLE ${name} (${columns
+          .map((c) => (c.name === key ? `${c.name} TEXT PRIMARY KEY` : c.name))
+          .join(', ')})`,
+      );
+    }
+    return db;
+  }
+  const listing = (id: string, args: string[], pkg: string, cmd = 'npx') =>
+    row({
+      id,
+      install_command: cmd,
+      install_args: JSON.stringify(args),
+      install_package: pkg,
+    });
+
+  it('writes the install with its source, guards people and clears the sandbox verdict', () => {
+    const db = database();
+    const rows = [
+      listing("o'brain", ['-y', 'brain-scanner'], 'brain-scanner'),
+      listing('owned', ['-y', 'brain-scanner'], 'brain-scanner'),
+      listing(
+        'files',
+        ['-y', '@files/server', '<allowed_directory>'],
+        '@files/server',
+      ),
+      listing('runner', ['runner-mcp', 'serve'], 'runner-mcp', 'uvx'),
+      listing('same', ['plain-mcp'], 'plain-mcp', 'uvx'),
+    ];
+    const insert = db.prepare(
+      'INSERT INTO servers (id, install_kind, install_command, install_args, install_package, install_confidence, install_needs_config) VALUES (?, ?, ?, ?, ?, ?, 1)',
     );
-    expect(sql[1]).toBe(
-      `DELETE FROM stdio_verifications WHERE server_id = 'o''brain' AND EXISTS (SELECT 1 FROM servers WHERE id = 'o''brain' AND install_source = 'registry');`,
+    for (const r of rows) {
+      insert.run(
+        r.id,
+        'stdio',
+        r.install_command,
+        r.install_args,
+        r.install_package,
+        'high',
+      );
+      db.prepare(
+        "INSERT INTO stdio_verifications (id, server_id, status) VALUES (?, ?, 'ok')",
+      ).run(r.id, r.id);
+    }
+    // The plan was made before the owner took the listing over.
+    const plan = planRegistryBackfill(index, rows);
+    db.exec(
+      "INSERT INTO listing_signals (server_id, install_source) VALUES ('owned', 'owner')",
     );
-    // Confidence only: same command, so the sandbox verdict still holds.
-    expect(sql[2]).toContain("install_confidence = 'medium'");
-    expect(sql[2]).not.toContain('install_needs_config');
-    expect(sql[3]).toContain("WHERE id = 'runner'");
-    expect(sql[4]).toMatch(
-      /^UPDATE servers SET setup_steps = .*uvx runner-mcp serve.*setup_source = 'extracted', setup_extracted_at = 1796083200 WHERE id = 'runner' AND setup_steps IS NULL AND install_source = 'registry';$/,
+    for (const stmt of backfillStatements(plan)) db.exec(stmt);
+
+    const get = (id: string) =>
+      db
+        .prepare(
+          'SELECT s.install_args, s.install_confidence, s.install_needs_config, s.setup_steps, ls.install_source, v.status FROM servers s LEFT JOIN listing_signals ls ON ls.server_id = s.id LEFT JOIN stdio_verifications v ON v.server_id = s.id WHERE s.id = ?',
+        )
+        .get(id);
+    expect(get("o'brain")).toEqual({
+      install_args: '["-y","brain-scanner","mcp"]',
+      install_confidence: 'high',
+      install_needs_config: null,
+      setup_steps: null,
+      install_source: 'registry',
+      status: null,
+    });
+    // The owner's install, source and sandbox verdict are untouched.
+    expect(get('owned')).toMatchObject({
+      install_args: '["-y","brain-scanner"]',
+      install_source: 'owner',
+      status: 'ok',
+    });
+    // Confidence only: same command, so the verdict still holds.
+    expect(get('files')).toMatchObject({
+      install_confidence: 'medium',
+      install_source: 'registry',
+      status: 'ok',
+      install_needs_config: 1,
+    });
+    expect(get('runner')).toMatchObject({
+      install_confidence: 'low',
+      install_source: 'registry',
+    });
+    expect(String(get('runner')?.setup_steps)).toContain(
+      'uvx runner-mcp serve',
     );
-    expect(sql.at(-1)).toBe(
-      `UPDATE servers SET install_source = 'registry' WHERE id IN ('same') AND coalesce(install_source, '') NOT IN ('owner', 'admin') AND coalesce(setup_source, '') NOT IN ('owner', 'admin');`,
-    );
+    expect(get('same')).toMatchObject({
+      install_args: '["plain-mcp"]',
+      install_source: 'registry',
+    });
   });
 });

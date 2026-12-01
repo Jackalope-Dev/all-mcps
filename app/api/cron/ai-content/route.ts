@@ -33,7 +33,11 @@ import { cleanListingDescription } from '../../../../lib/description';
 import { getGithubToken } from '../../../../lib/githubAuth';
 import { installCacheFromSubmission } from '../../../../lib/installConfig';
 import { mayReplaceInstall } from '../../../../lib/installSource';
-import { installProtectedSql } from '../../../../lib/installSourceSql';
+import {
+  installProtectedSql,
+  installSourceColumn,
+  updateServerAndInstallSource,
+} from '../../../../lib/installSourceSql';
 import {
   fetchGithubReadme,
   parseGithubUrl,
@@ -300,7 +304,7 @@ export async function POST(req: Request) {
               tools: servers.tools,
               remoteEndpointUrl: servers.remoteEndpointUrl,
               setupSource: servers.setupSource,
-              installSource: servers.installSource,
+              installSource: installSourceColumn,
               installKind: servers.installKind,
               installCommand: servers.installCommand,
             })) as Omit<ClaimedRow, 'pass'>[])
@@ -506,10 +510,10 @@ export async function POST(req: Request) {
             : r.hint
               ? { ...installHintToCache(r.hint), installSource: 'llm' as const }
               : await submittedOrClearedInstall(db, r.server.id);
-          await db
-            .update(servers)
-            .set({ ...cached, installExtractedAt: claimTime })
-            .where(eq(servers.id, r.server.id));
+          await updateServerAndInstallSource(db, r.server.id, {
+            ...cached,
+            installExtractedAt: claimTime,
+          });
           stats.installPicked++;
           keep.add(r.server.id);
           continue;
@@ -628,10 +632,7 @@ export async function POST(req: Request) {
           });
           if (tags) updatePayload.tags = JSON.stringify(tags);
 
-          await db
-            .update(servers)
-            .set(updatePayload as any)
-            .where(eq(servers.id, r.server.id));
+          await updateServerAndInstallSource(db, r.server.id, updatePayload);
           stats.enriched++;
           keep.add(r.server.id);
         } else if (o?.status === 'skip' && o.reason === 'empty') {

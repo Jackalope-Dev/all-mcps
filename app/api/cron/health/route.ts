@@ -193,6 +193,7 @@ async function selectDueListings(db: Db, now: Date) {
       endpointRetryAt: listingSignals.endpointRetryAt,
       endpointBlockedReason: listingSignals.endpointBlockedReason,
       endpointBackoffUrl: listingSignals.endpointBackoffUrl,
+      installSource: listingSignals.installSource,
     })
     .from(servers)
     .leftJoin(listingSignals, eq(listingSignals.serverId, servers.id))
@@ -711,7 +712,6 @@ async function checkListing(
               installArgs: installFields.installArgs,
               installPackage: installFields.installPackage,
               installConfidence: installFields.installConfidence,
-              installSource: installFieldsSource,
             }
           : clearInstallFields
             ? {
@@ -720,11 +720,19 @@ async function checkListing(
                 installArgs: null,
                 installPackage: null,
                 installConfidence: null,
-                installSource: null,
               }
             : {}),
       })
       .where(eq(servers.id, server.id)),
+    // Who wrote the install, beside it in the same batch (servers is at D1's
+    // column cap, so it lives in listing_signals).
+    ...(installFields || clearInstallFields
+      ? [
+          upsertSignals(db, server.id, {
+            installSource: installFields ? installFieldsSource : null,
+          }),
+        ]
+      : []),
   ];
 
   const backoffWrite =

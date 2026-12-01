@@ -4,7 +4,7 @@
  * Several passes write the same five columns: registry ingest, the health
  * cron's README parse, the enrich cron, the ai-content install and writeup
  * passes, the sandbox's guess retirement, admin edits and owner revisions.
- * Before servers.install_source existed the last writer won, so the
+ * Before listing_signals.install_source existed the last writer won, so the
  * publisher's own MCP Registry declaration (`npx -y rea mcp`) was replaced by a
  * README or LLM guess that dropped the arguments it needs to start.
  *
@@ -13,6 +13,10 @@
  * heuristic) and legacy rows (null). Equal rank may replace: a registry
  * refresh replaces a registry install, and the automated passes keep their
  * existing rules between themselves (installExtractedAt etc.).
+ *
+ * The source is stored in listing_signals, not on servers (D1's 100-column
+ * cap): reads go through lib/installSourceSql.ts, writes through
+ * updateServerAndInstallSource or upsertSignals in the same batch.
  */
 
 import { installCacheFromSubmission } from './installConfig';

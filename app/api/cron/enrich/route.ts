@@ -11,6 +11,10 @@ import { cleanListingDescription } from '../../../../lib/description';
 import { getGithubToken } from '../../../../lib/githubAuth';
 import { mayReplaceInstall } from '../../../../lib/installSource';
 import {
+  installSourceColumn,
+  updateServerAndInstallSource,
+} from '../../../../lib/installSourceSql';
+import {
   descriptionNeedsClean,
   extractCandidateImagesFromReadme,
   extractCandidateWebsitesFromReadme,
@@ -37,6 +41,12 @@ import {
 } from '../../../../lib/logoImage';
 import { upsertSignals } from '../../../../lib/signalStore';
 import { isPayingListing } from '../../../../lib/staleness';
+
+/** cronServerColumns plus who wrote the install (listing_signals). */
+const enrichColumns = {
+  ...cronServerColumns,
+  installSource: installSourceColumn,
+};
 
 function isGithubUrl(urlString: string): boolean {
   if (!urlString) return false;
@@ -219,7 +229,7 @@ export async function POST(req: Request) {
       Date.now() - GITHUB_USER_LOGO_RETRY_MS,
     );
     const logoBatch = await db
-      .select(cronServerColumns)
+      .select(enrichColumns)
       .from(servers)
       .where(
         and(
@@ -242,7 +252,7 @@ export async function POST(req: Request) {
 
     // Prefer listings that still look unenriched.
     const candidates = await db
-      .select(cronServerColumns)
+      .select(enrichColumns)
       .from(servers)
       .where(
         and(
@@ -272,7 +282,7 @@ export async function POST(req: Request) {
       candidates.length > 0
         ? candidates.slice(0, BATCH_SIZE)
         : await db
-            .select(cronServerColumns)
+            .select(enrichColumns)
             .from(servers)
             .where(eq(servers.status, 'active'))
             .orderBy(asc(servers.logoCheckedAt))
@@ -396,7 +406,7 @@ export async function POST(req: Request) {
 
         updates.isVerifiedActive = isVerifiedActive;
         updates.healthStatus = healthStatus;
-        await db.update(servers).set(updates).where(eq(servers.id, server.id));
+        await updateServerAndInstallSource(db, server.id, updates);
         if (listingRenderChanged(server, updates))
           pagesToRefresh.push(server.id);
         stats.processed++;
@@ -692,7 +702,7 @@ export async function POST(req: Request) {
         stats.recategorized++;
       }
 
-      await db.update(servers).set(updates).where(eq(servers.id, server.id));
+      await updateServerAndInstallSource(db, server.id, updates);
       if (listingRenderChanged(server, updates)) pagesToRefresh.push(server.id);
       stats.processed++;
     }

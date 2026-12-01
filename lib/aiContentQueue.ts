@@ -14,7 +14,7 @@ import {
 } from 'drizzle-orm';
 import type { drizzle } from 'drizzle-orm/d1';
 import { listingSignals, servers } from '../db/schema';
-import { installProtectedSql } from './installSourceSql';
+import { installProtectedSql, installSourceColumn } from './installSourceSql';
 
 /**
  * Which listings the ai-content cron spends its LLM budget on, and in what
@@ -140,7 +140,7 @@ const claimColumns = {
   tools: servers.tools,
   remoteEndpointUrl: servers.remoteEndpointUrl,
   setupSource: servers.setupSource,
-  installSource: servers.installSource,
+  installSource: installSourceColumn,
   installKind: servers.installKind,
   installCommand: servers.installCommand,
   aiEnrichedAt: servers.aiEnrichedAt,
@@ -438,7 +438,6 @@ export async function claimInstallIds(
     tools: string | null;
     remoteEndpointUrl?: string | null;
     setupSource?: string | null;
-    installSource?: string | null;
   }[] = [];
   for (let i = 0; i < ids.length; i += INSTALL_CLAIM_CHUNK) {
     const rows = await db
@@ -458,8 +457,8 @@ export async function claimInstallIds(
         category: servers.category,
         tools: servers.tools,
         remoteEndpointUrl: servers.remoteEndpointUrl,
+        // No install_source: a protected row is never claimed (installDueWhere).
         setupSource: servers.setupSource,
-        installSource: servers.installSource,
       });
     claimed.push(...rows);
   }

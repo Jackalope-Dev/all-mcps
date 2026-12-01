@@ -1,1 +1,1 @@
-ALTER TABLE `servers` ADD `install_source` text;
+ALTER TABLE `listing_signals` ADD `install_source` text;
