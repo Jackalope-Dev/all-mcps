@@ -12,7 +12,13 @@ import {
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-export type ListingSection = { id: string; label: string; count?: number };
+export type ListingSection = {
+  id: string;
+  label: string;
+  count?: number;
+  /** Shown in place of `count` when set, e.g. "800+" for a partial tool list. */
+  countLabel?: string;
+};
 
 /** Icon + hue per section — hues match the section heading tiles on the page. */
 const SECTION_STYLE: Record<string, { icon: LucideIcon; hue: string }> = {
@@ -162,7 +168,9 @@ export function ListingSectionNav({
                 ) : null}
                 {s.label}
                 {s.count != null && s.count > 0 ? (
-                  <span className="lst-secnav-count">{s.count}</span>
+                  <span className="lst-secnav-count">
+                    {s.countLabel ?? s.count}
+                  </span>
                 ) : null}
               </a>
             );

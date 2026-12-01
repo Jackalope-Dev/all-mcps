@@ -42,13 +42,16 @@ import {
   listingRenderChanged,
   refreshListingPages,
 } from '../../../../lib/listingPageRefresh';
-import { callMcpEndpoint } from '../../../../lib/mcpIntrospect';
+import { callMcpEndpoint, partialScanOf } from '../../../../lib/mcpIntrospect';
 import {
   npmPackageFor,
   packageOwnership,
 } from '../../../../lib/packageRegistry';
 import { githubRepoSlug } from '../../../../lib/repoUrl';
-import type { ToolDefinition } from '../../../../lib/securityProfile';
+import type {
+  PartialToolScan,
+  ToolDefinition,
+} from '../../../../lib/securityProfile';
 import { storeSecurityProfile } from '../../../../lib/securityProfileStore';
 import { upsertSignals } from '../../../../lib/signalStore';
 import { parseToolsFromReadme } from '../../../../lib/tools/parseToolsFromReadme';
@@ -261,6 +264,8 @@ async function checkListing(
   // Set only when this pass completed a live tools/list, so the security
   // profile is rebuilt from tools we just saw, never from a README guess.
   let liveTools: ToolDefinition[] | null = null;
+  // Set with liveTools when that tools/list stopped paging with tools unread.
+  let liveToolsPartial: PartialToolScan | undefined;
   let remoteEndpointHealthy: boolean | null =
     server.remoteEndpointHealthy ?? null;
   let remoteEndpointCheckedAt: Date | null =
@@ -394,6 +399,7 @@ async function checkListing(
           introspection.tools &&
           introspection.tools.length > 0
         ) {
+          liveToolsPartial = partialScanOf(introspection);
           liveTools = introspection.tools.map((t) => ({
             name: t.name,
             description: t.description,
@@ -471,6 +477,7 @@ async function checkListing(
         remoteIntrospection.tools &&
         remoteIntrospection.tools.length > 0
       ) {
+        liveToolsPartial = partialScanOf(remoteIntrospection);
         liveTools = remoteIntrospection.tools.map((t) => ({
           name: t.name,
           description: t.description,
@@ -626,6 +633,7 @@ async function checkListing(
     if (handshake?.ok || handshake?.authRequired) {
       remoteEndpointHealthy = true;
       if (handshake.ok && handshake.tools && handshake.tools.length > 0) {
+        liveToolsPartial = partialScanOf(handshake);
         liveTools = handshake.tools.map((t) => ({
           name: t.name,
           description: t.description,
@@ -678,6 +686,7 @@ async function checkListing(
       liveTools,
       undefined,
       now,
+      { partialScan: liveToolsPartial },
     );
     if (changed) contentChanged = true;
   }

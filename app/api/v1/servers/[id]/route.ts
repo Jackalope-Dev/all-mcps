@@ -17,7 +17,12 @@ import {
   rateLimitHeaders,
 } from '@/lib/rateLimit';
 import { isServable } from '@/lib/servability';
-import { fetchServerReadme, getServerById } from '@/lib/servers';
+import {
+  fetchServerReadme,
+  getServerById,
+  getServerSignalsById,
+} from '@/lib/servers';
+import { partialToolList } from '@/lib/toolScan';
 
 export async function GET(
   request: Request,
@@ -73,7 +78,15 @@ export async function GET(
     );
   }
 
-  const readme = await fetchServerReadme(server.url);
+  const [readme, signals] = await Promise.all([
+    fetchServerReadme(server.url),
+    getServerSignalsById(server.id),
+  ]);
+  // Set when the stored tools are only the pages a tools/list scan read.
+  const partialTools = partialToolList({
+    ...server,
+    securityProfile: signals.securityProfile,
+  });
   // Same resolver the search endpoint and /mcp/[id] use, so a remote server gets its
   // endpoint URL and a stdio server its real package — never a guessed `npx -y <name>`.
   const install = resolveListingInstall(server);
@@ -122,6 +135,8 @@ export async function GET(
         configs: listingClientConfigs(server),
         detailUrl: `https://allmcps.com/mcp/${server.id}`,
         markdownUrl: `https://allmcps.com/mcp/${server.id}.md`,
+        toolsPartial: partialTools != null,
+        toolsPagesRead: partialTools?.pagesRead ?? null,
         readme,
       },
     },

@@ -11,6 +11,7 @@ import {
   fetchServerReadme,
   formatServerAsMarkdown,
   getServerById,
+  getServerSignalsById,
 } from '@/lib/servers';
 
 export async function GET(
@@ -50,10 +51,15 @@ export async function GET(
 
   // When we already have our own restructured writeup, formatServerAsMarkdown
   // uses that instead of the raw README — so skip the upstream fetch entirely.
-  const readme = server.aiDoc?.trim()
-    ? null
-    : await fetchServerReadme(server.url);
-  const markdown = formatServerAsMarkdown(server, readme);
+  const [readme, signals] = await Promise.all([
+    server.aiDoc?.trim() ? null : fetchServerReadme(server.url),
+    getServerSignalsById(server.id),
+  ]);
+  // The security profile carries the partial-scan note for the tools list.
+  const markdown = formatServerAsMarkdown(
+    { ...server, securityProfile: signals.securityProfile },
+    readme,
+  );
 
   // Log access (best-effort) — this is the URL llms.txt itself advertises for
   // per-listing fetches, so it needs to feed the same "which LLMs access your

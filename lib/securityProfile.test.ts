@@ -5,6 +5,7 @@ import {
   hashTools,
   hasStrongPoisoning,
   scanToolPoisoning,
+  scanWindowChanged,
   toolsChanged,
 } from './securityProfile';
 
@@ -124,6 +125,35 @@ describe('toolsChanged', () => {
     expect(
       toolsChanged(p, buildSecurityProfile([{ name: 'b' }], undefined, now)),
     ).toBe(true);
+  });
+
+  it('does not call a different part of the list a change', () => {
+    const tools = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ name: `t${i}` }));
+    const partial = buildSecurityProfile(tools(800), undefined, now, {
+      pagesRead: 20,
+    });
+    const complete = buildSecurityProfile(tools(1244), undefined, now);
+    const shorter = buildSecurityProfile(tools(760), undefined, now, {
+      pagesRead: 19,
+    });
+    expect(partial.partialScan).toEqual({ pagesRead: 20 });
+    expect(complete).not.toHaveProperty('partialScan');
+    // Partial -> complete, complete -> partial, partial at another page.
+    expect(toolsChanged(partial, complete)).toBe(false);
+    expect(toolsChanged(complete, partial)).toBe(false);
+    expect(toolsChanged(partial, shorter)).toBe(false);
+    expect(scanWindowChanged(partial, complete)).toBe(true);
+    expect(scanWindowChanged(partial, shorter)).toBe(true);
+    // Same pages read, different tools: a real change.
+    const rewritten = buildSecurityProfile(
+      [{ name: 't0', description: 'now different' }, ...tools(800).slice(1)],
+      undefined,
+      now,
+      { pagesRead: 20 },
+    );
+    expect(scanWindowChanged(partial, rewritten)).toBe(false);
+    expect(toolsChanged(partial, rewritten)).toBe(true);
   });
 });
 

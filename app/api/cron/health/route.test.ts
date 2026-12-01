@@ -404,3 +404,81 @@ describe('health cron installs', () => {
     ).toEqual({ install_package: '@acme/real-server' });
   });
 });
+
+describe('health cron partial tools/list scans', () => {
+  const ENDPOINT = 'https://mcp.example.com/mcp';
+
+  /** Serve `pages` tools/list pages of 2 tools each from ENDPOINT. */
+  function pagedEndpoint(pages: number) {
+    const github = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        if (String(input) !== ENDPOINT) return github(input, init);
+        const body = JSON.parse(String(init?.body));
+        if (body.method === 'notifications/initialized') {
+          return new Response(null, { status: 202 });
+        }
+        if (body.method === 'initialize') {
+          return Response.json({
+            jsonrpc: '2.0',
+            id: body.id,
+            result: { serverInfo: { name: 'paged', version: '1' } },
+          });
+        }
+        const page = Number(body.params?.cursor ?? 0);
+        return Response.json({
+          jsonrpc: '2.0',
+          id: body.id,
+          result: {
+            tools: [
+              { name: `get_${page}_a`, description: 'Read a thing.' },
+              { name: `get_${page}_b`, description: 'Read a thing.' },
+            ],
+            ...(page + 1 < pages ? { nextCursor: String(page + 1) } : {}),
+          },
+        });
+      }),
+    );
+  }
+
+  const stored = () => {
+    const row = sqlite
+      .prepare(
+        "SELECT security_profile, tools_changed_at FROM listing_signals WHERE server_id = 'paged'",
+      )
+      .get() as { security_profile: string; tools_changed_at: number | null };
+    const tools = sqlite
+      .prepare("SELECT tools FROM servers WHERE id = 'paged'")
+      .get() as { tools: string };
+    return {
+      profile: JSON.parse(row.security_profile),
+      toolsChangedAt: row.tools_changed_at,
+      toolCount: JSON.parse(tools.tools).length,
+    };
+  };
+
+  it('notes a scan that stopped at the page cap and clears it once a scan completes', async () => {
+    insertServer('paged', { remote_endpoint_url: ENDPOINT });
+    // 21 pages: the walk stops at 20 with a cursor still pending.
+    pagedEndpoint(21);
+    await run();
+    let s = stored();
+    expect(s.toolCount).toBe(40);
+    expect(s.profile.toolCount).toBe(40);
+    expect(s.profile.partialScan).toEqual({ pagesRead: 20 });
+
+    // The server now ends at page 20: the same 40 tools, so the same hash,
+    // but the scan read the whole list and the note must go.
+    sqlite.exec(
+      `UPDATE servers SET last_checked_at = ${nowSec - 30 * DAY} WHERE id = 'paged'`,
+    );
+    pagedEndpoint(20);
+    await run();
+    s = stored();
+    expect(s.toolCount).toBe(40);
+    expect(s.profile).not.toHaveProperty('partialScan');
+    // Reading more (or less) of the list is not a change to the tools.
+    expect(s.toolsChangedAt).toBeNull();
+  });
+});

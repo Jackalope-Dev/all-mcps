@@ -51,8 +51,18 @@ export type SandboxObservations = {
   maintainerCount?: number | null;
 };
 
+/**
+ * Set when tools/list paging stopped with a nextCursor still pending (page
+ * cap, time budget, or a later page failing): the profile, and the
+ * servers.tools list beside it, cover only the pages read. Absent when the
+ * scan read the whole list, or when the run (the E2B sandbox) did not report
+ * paging.
+ */
+export type PartialToolScan = { pagesRead: number };
+
 export type SecurityProfile = {
   version: 1;
+  /** Tools the profile was built from: every tool, or the pages read when partialScan is set. */
   toolCount: number;
   capabilities: Capability[];
   /** Tool names per capability, for the detail view. */
@@ -62,6 +72,7 @@ export type SecurityProfile = {
   poisoning: PoisoningFinding[];
   toolsHash: string;
   sandbox?: SandboxObservations;
+  partialScan?: PartialToolScan;
   profiledAt: string;
 };
 
@@ -305,6 +316,7 @@ export function buildSecurityProfile(
   tools: ToolDefinition[],
   sandbox: SandboxObservations | undefined,
   now: Date,
+  partialScan?: PartialToolScan,
 ): SecurityProfile {
   const toolsByCapability: Partial<Record<Capability, string[]>> = {};
   for (const t of tools) {
@@ -332,6 +344,7 @@ export function buildSecurityProfile(
     poisoning: scanToolPoisoning(tools),
     toolsHash: hashTools(tools),
     ...(sandbox ? { sandbox } : {}),
+    ...(partialScan ? { partialScan } : {}),
     profiledAt: now.toISOString(),
   };
 }
@@ -339,12 +352,34 @@ export function buildSecurityProfile(
 /**
  * Whether a new profile's tool surface differs from the previous one. False
  * when there was no previous profile — a first sighting is not a change.
+ *
+ * Also false when the two scans read different parts of the list: a partial
+ * scan next to a complete one, or partial scans that stopped at different
+ * pages. Those differ because of where paging stopped, not because the server
+ * changed its tools, and a "tool definitions changed" note (and a writeup
+ * refresh) for that would be wrong.
  */
 export function toolsChanged(
   previous: SecurityProfile | null,
   next: SecurityProfile,
 ): boolean {
-  return previous != null && previous.toolsHash !== next.toolsHash;
+  if (previous == null) return false;
+  if (!sameScanWindow(previous, next)) return false;
+  return previous.toolsHash !== next.toolsHash;
+}
+
+function sameScanWindow(a: SecurityProfile, b: SecurityProfile): boolean {
+  return (
+    (a.partialScan?.pagesRead ?? null) === (b.partialScan?.pagesRead ?? null)
+  );
+}
+
+/** Whether two profiles disagree on whether (or where) the tools/list scan stopped early. */
+export function scanWindowChanged(
+  previous: SecurityProfile,
+  next: SecurityProfile,
+): boolean {
+  return !sameScanWindow(previous, next);
 }
 
 export function parseSecurityProfile(
