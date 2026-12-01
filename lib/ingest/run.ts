@@ -6,14 +6,11 @@ import { classifyCategory } from '../categoryClassifier';
 import { cleanListingDescription } from '../description';
 import { parseServerName } from '../displayName';
 import { isGenericListingName } from '../genericName';
-import { toCachedInstallFields } from '../installConfig';
-import type { InstallSource } from '../installSource';
 import { fetchGithubRepo, parseGithubUrl } from '../listingEnrich';
 import { buildListingSlug } from '../listingIntake';
 import { alignListings } from '../listingReview';
 import { registryFor } from '../packageRegistry';
 import { checkRepo, classifyRepoResponse, type RepoStatus } from '../repoCheck';
-import { serializeSetupSteps } from '../setupSteps';
 import { upsertSignals } from '../signalStore';
 import {
   findNearDuplicateCandidates,
@@ -22,6 +19,12 @@ import {
   normalizeUrlKey,
 } from '../urlDedup';
 import { isSafeSubmissionUrl, normalizeUrl } from '../urlSafety';
+import { newListingInstallColumns } from './installColumns';
+import { registryPackageKey } from './registryBackfill';
+import {
+  type RegistryRefreshResult,
+  refreshRegistryInstalls,
+} from './registryRefresh';
 import { findRepoIdentityMismatch } from './repoIdentity';
 import { type IngestCandidate, ingestRejectReason } from './sources';
 
@@ -34,6 +37,11 @@ export type IngestOptions = {
   /** Stop starting new candidates after this epoch-ms. */
   deadline: number;
   githubToken: string | null;
+  /**
+   * Installs of existing listings to bring in line with their updated
+   * registry entries this run (registry candidates only; 0 turns it off).
+   */
+  maxInstallRefresh?: number;
 };
 
 export type IngestResult = {
@@ -46,6 +54,10 @@ export type IngestResult = {
   deadOnArrival: number;
   /** New candidates left for the next run (cap or deadline reached). */
   deferred: number;
+  /** Existing listings' installs refreshed from their registry entries. */
+  installRefresh?: RegistryRefreshResult;
+  /** The refresh threw: new listings still went ahead; keep the cursor. */
+  installRefreshFailed?: boolean;
 };
 
 function packageKeyOf(
@@ -57,12 +69,15 @@ function packageKeyOf(
 
 /**
  * Keys of everything already on file, any status, so a removed or pending row
- * still blocks a re-import. Three short columns rather than whole rows: this
- * is the one full read per run.
+ * still blocks a re-import. Four short columns rather than whole rows: this
+ * is the one full read per run. `idsByPackage` (version pins ignored, as the
+ * registry backfill matches) finds the listings an updated registry entry
+ * declares.
  */
 async function loadExistingKeys(db: Db) {
   const rows = await db
     .select({
+      id: servers.id,
       url: servers.url,
       installCommand: servers.installCommand,
       installPackage: servers.installPackage,
@@ -70,12 +85,18 @@ async function loadExistingKeys(db: Db) {
     .from(servers);
   const urlKeys = new Set<string>();
   const packageKeys = new Set<string>();
+  const idsByPackage = new Map<string, string[]>();
   for (const r of rows) {
     urlKeys.add(normalizeUrlKey(r.url));
     const pk = packageKeyOf(r.installCommand, r.installPackage);
     if (pk) packageKeys.add(pk);
+    const rk = registryPackageKey(r.installCommand, r.installPackage);
+    if (!rk) continue;
+    const ids = idsByPackage.get(rk);
+    if (ids) ids.push(r.id);
+    else idsByPackage.set(rk, [r.id]);
   }
-  return { urlKeys, packageKeys };
+  return { urlKeys, packageKeys, idsByPackage };
 }
 
 /**
@@ -241,96 +262,6 @@ export function listingNameFor(c: IngestCandidate): string {
   return parseServerName(c.name, c.url).displayName;
 }
 
-/** Single-quotes a token for a copyable shell command when it needs it. */
-function shellToken(t: string): string {
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(t)
-    ? t
-    : `'${t.replace(/'/g, `'\\''`)}'`;
-}
-
-const TRANSPORT_NAMES = { 'streamable-http': 'Streamable HTTP', sse: 'SSE' };
-
-/**
- * Install and setup columns for a new listing.
- *
- * A registry package that serves HTTP on the user's machine (`transport`
- * streamable-http or sse) is not something an mcpServers stdio config can
- * run: the client would start it and wait on stdout forever. Its command is
- * kept at low confidence, which keeps it out of every generated config and
- * runtime/transport label (isUnverifiedInstall), and becomes a setup step
- * instead: start it, then connect to the URL it serves. The command is the
- * registry entry's own declaration (runner, package, arguments) and the
- * registry entry is the step's source. The declared URL is local, so it is
- * never a remote endpoint (health checks would probe localhost).
- */
-export function newListingInstallColumns(c: IngestCandidate, now: Date) {
-  if (!c.installCommand || !c.installPackage) return null;
-  const args =
-    c.installArgs ??
-    (c.installCommand === 'npx'
-      ? ['-y', c.installPackage]
-      : [c.installPackage]);
-  const install = toCachedInstallFields({
-    kind: 'stdio',
-    command: c.installCommand,
-    args,
-    packageName: c.installPackage,
-    // The registry entry is the publisher's own declaration; an npm hit is
-    // the package itself but may need a different bin or flags. One that
-    // needs the user's own values, or that we could only approximate, is
-    // shown with a "verify" note rather than as ready to run.
-    confidence: c.localHttp
-      ? 'low'
-      : c.source === 'official-registry' &&
-          !c.installNeedsInput &&
-          !c.installInexact
-        ? 'high'
-        : 'medium',
-    source: 'submitted',
-  });
-  if (!install) return null;
-  const declared = {
-    ...install,
-    // The registry entry is the publisher's declaration: later README and LLM
-    // picks may not replace it (lib/installSource.ts). An npm hit only names
-    // the package; the runner and args around it are our guess.
-    installSource: (c.source === 'official-registry'
-      ? 'registry'
-      : 'heuristic') satisfies InstallSource,
-  };
-  if (!c.localHttp || c.remoteEndpointUrl) return declared;
-
-  const transport = TRANSPORT_NAMES[c.localHttp.type];
-  const url = c.localHttp.url;
-  const headers = c.localHttp.headerNames;
-  const note = [
-    `Runs as a local ${transport} server, not over stdio.`,
-    url
-      ? `Start it, then add ${url} to your MCP client as a ${transport} server.`
-      : `Start it, then add the URL it serves to your MCP client as a ${transport} server.`,
-    headers.length
-      ? `Your client must send the ${headers.join(', ')} header${headers.length === 1 ? '' : 's'}.`
-      : '',
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .slice(0, 400);
-  return {
-    ...declared,
-    setupSteps: serializeSetupSteps([
-      {
-        label: 'Start the server',
-        command: [c.installCommand, ...args].map(shellToken).join(' '),
-      },
-    ]),
-    setupNote: note,
-    setupSourceUrl: c.localHttp.sourceUrl,
-    setupSource: 'extracted',
-    // Stamped so the setup-steps pass treats it as looked at.
-    setupExtractedAt: now,
-  };
-}
-
 /**
  * Insert new candidates as pending, ingested listings (no submitterEmail), so
  * the stale sweep, Jev triage, the imported-listing gate and auto-promote
@@ -356,6 +287,31 @@ export async function ingestCandidates(
     deadOnArrival: 0,
     deferred: 0,
   };
+
+  // Entries already listed: their install follows the registry's when it
+  // changed (same rule and guards as the backfill). Before the new listings,
+  // whose source checks can use up the deadline.
+  const maxInstallRefresh = opts.maxInstallRefresh ?? 0;
+  if (
+    maxInstallRefresh > 0 &&
+    candidates.some((c) => c.source === 'official-registry')
+  ) {
+    try {
+      result.installRefresh = await refreshRegistryInstalls(
+        db,
+        candidates,
+        existing.idsByPackage,
+        {
+          now: opts.now,
+          maxChanges: maxInstallRefresh,
+          deadline: opts.deadline,
+        },
+      );
+    } catch (err) {
+      console.warn('[ingest] registry install refresh failed:', err);
+      result.installRefreshFailed = true;
+    }
+  }
 
   for (let i = 0; i < fresh.length; i++) {
     if (result.inserted >= opts.maxNew || Date.now() > opts.deadline) {

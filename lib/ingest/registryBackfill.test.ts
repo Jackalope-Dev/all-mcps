@@ -8,6 +8,7 @@ import {
   describeInstall,
   indexRegistryInstalls,
   planRegistryBackfill,
+  renderStatement,
 } from './registryBackfill';
 import type { RegistryEntry } from './sources';
 
@@ -97,13 +98,17 @@ describe('indexRegistryInstalls', () => {
 
 describe('planRegistryBackfill', () => {
   it('adds the arguments the registry declares, matching a pinned or differently cased package', () => {
-    const plan = planRegistryBackfill(index, [
-      row({
-        id: 'brain',
-        install_args: '["-y","Brain-Scanner@latest"]',
-        install_package: 'Brain-Scanner@latest',
-      }),
-    ]);
+    const plan = planRegistryBackfill(
+      index,
+      [
+        row({
+          id: 'brain',
+          install_args: '["-y","Brain-Scanner@latest"]',
+          install_package: 'Brain-Scanner@latest',
+        }),
+      ],
+      { restructured: 'all' },
+    );
     expect(plan.matched).toBe(1);
     expect(plan.changes).toHaveLength(1);
     const [c] = plan.changes;
@@ -213,13 +218,101 @@ describe('planRegistryBackfill', () => {
     expect(plan.changes).toEqual([]);
     expect(plan.skippedVerified.map((c) => c.id)).toEqual(['kit']);
     expect(
-      planRegistryBackfill(index, [kit], { includeVerified: true }).changes,
+      planRegistryBackfill(index, [kit], {
+        includeVerified: true,
+        restructured: 'all',
+      }).changes,
     ).toHaveLength(1);
     // A pass on a package the listing no longer claims proves nothing.
     expect(
-      planRegistryBackfill(index, [{ ...kit, verify_package: 'other' }])
-        .changes,
+      planRegistryBackfill(index, [{ ...kit, verify_package: 'other' }], {
+        restructured: 'all',
+      }).changes,
     ).toHaveLength(1);
+  });
+
+  it('writes restructured commands only as asked: never, where ours never passed the sandbox, or all', () => {
+    // video-kit: we have `npx -y -p video-kit video-mcp`, the registry `npx -y video-kit`.
+    const kit = (id: string, over: Partial<BackfillListing> = {}) =>
+      row({
+        id,
+        install_args: '["-y","-p","video-kit","video-mcp"]',
+        install_package: 'video-kit',
+        ...over,
+      });
+    const rows = [
+      kit('never'),
+      kit('failed', { verify_status: 'install_failed', verify_tool_count: 0 }),
+      kit('timeout', { verify_status: 'timeout' }),
+      kit('handshake', { verify_status: 'handshake_failed' }),
+      // It started and asked for a key: ours works, it is not a failure.
+      kit('creds', { verify_status: 'needs_credentials' }),
+      // A test in progress, and the sandbox's own error: no verdict yet.
+      kit('pending', { verify_status: 'pending' }),
+      kit('error', { verify_status: 'error' }),
+      // Started but listed no tools: not proven, but it did not fail either.
+      kit('ok-no-tools', { verify_status: 'ok', verify_tool_count: 0 }),
+      kit('passed', {
+        verify_status: 'ok',
+        verify_tool_count: 3,
+        verify_package: 'video-kit',
+      }),
+    ];
+    const ids = (cs: { id: string }[]) => cs.map((c) => c.id);
+    const written = ['never', 'failed', 'timeout', 'handshake'];
+    const inconclusive = ['creds', 'pending', 'error', 'ok-no-tools'];
+
+    const skip = planRegistryBackfill(index, rows);
+    expect(skip.changes).toEqual([]);
+    expect(ids(skip.skippedRestructured)).toEqual([
+      ...written,
+      ...inconclusive,
+    ]);
+    expect(ids(skip.skippedVerified)).toEqual(['passed']);
+
+    const unverified = planRegistryBackfill(index, rows, {
+      restructured: 'unverified',
+    });
+    expect(
+      unverified.changes.map((c) => [c.id, c.sandbox, c.verifyStatus]),
+    ).toEqual([
+      ['never', 'never', null],
+      ['failed', 'failed', 'install_failed'],
+      ['timeout', 'failed', 'timeout'],
+      ['handshake', 'failed', 'handshake_failed'],
+    ]);
+    expect(unverified.changes.every((c) => c.commandChanged)).toBe(true);
+    expect(
+      unverified.skippedRestructured.map((c) => [c.id, c.sandbox]),
+    ).toEqual([
+      ['creds', 'inconclusive'],
+      ['pending', 'inconclusive'],
+      ['error', 'inconclusive'],
+      ['ok-no-tools', 'ok'],
+    ]);
+    expect(ids(unverified.skippedVerified)).toEqual(['passed']);
+
+    const all = planRegistryBackfill(index, rows, { restructured: 'all' });
+    expect(ids(all.changes)).toEqual([...written, ...inconclusive]);
+    expect(ids(all.skippedVerified)).toEqual(['passed']);
+  });
+
+  it('writes added arguments whatever the mode, unless the sandbox passed ours', () => {
+    const brain = (id: string, over: Partial<BackfillListing> = {}) =>
+      row({
+        id,
+        install_args: '["-y","brain-scanner"]',
+        install_package: 'brain-scanner',
+        ...over,
+      });
+    const plan = planRegistryBackfill(index, [
+      brain('failed', { verify_status: 'timeout' }),
+      brain('passed', { verify_status: 'ok', verify_tool_count: 2 }),
+    ]);
+    expect(plan.changes.map((c) => [c.id, c.kind])).toEqual([
+      ['failed', 'adds-args'],
+    ]);
+    expect(plan.skippedVerified.map((c) => c.id)).toEqual(['passed']);
   });
 
   it('ignores remote installs, unmatched packages and ambiguous ones', () => {
@@ -230,6 +323,22 @@ describe('planRegistryBackfill', () => {
     ]);
     expect(plan.scanned).toBe(2);
     expect(plan.matched).toBe(0);
+  });
+});
+
+describe('renderStatement', () => {
+  it('inlines values as SQL literals, quotes doubled', () => {
+    const plan = planRegistryBackfill(index, [
+      row({
+        id: "o'brain",
+        install_args: '["-y","brain-scanner"]',
+        install_package: 'brain-scanner',
+      }),
+    ]);
+    const [update] = backfillStatements(plan).map(renderStatement);
+    expect(update).toContain(`install_args = '["-y","brain-scanner","mcp"]'`);
+    expect(update).toContain(`WHERE id = 'o''brain' AND`);
+    expect(update).not.toContain('?');
   });
 });
 
@@ -291,7 +400,7 @@ describe('backfillStatements', () => {
     db.exec(
       "INSERT INTO listing_signals (server_id, install_source) VALUES ('owned', 'owner')",
     );
-    for (const stmt of backfillStatements(plan)) db.exec(stmt);
+    for (const stmt of backfillStatements(plan)) db.exec(renderStatement(stmt));
 
     const get = (id: string) =>
       db
