@@ -123,7 +123,7 @@ export const STATIC_PAGE_LASTMOD: Record<string, string> = {
   '/mcp-troubleshooting': '2026-08-07',
   '/mcp-protocol-versioning': '2026-08-22',
   '/mcp-transports': '2026-09-17',
-  '/state-of-mcp': '2026-11-10',
+  '/state-of-mcp': '2026-12-02',
   '/pricing': '2026-12-01',
   '/tools': '2026-10-14',
   '/tools/openapi-to-mcp': '2026-08-05',
