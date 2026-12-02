@@ -4,6 +4,12 @@ import { ArticleLayout } from '@/components/content/ArticleLayout';
 import { CopyCommand } from '@/components/content/CopyCommand';
 import { CopyBlock } from '@/components/ui/CopyBlock';
 import type { TocItem } from '@/components/ui/TableOfContents';
+import {
+  API_ENDPOINTS,
+  curlFor,
+  MCP_SERVER_PACKAGE_VERSION,
+  MCP_SERVER_SETUP,
+} from '@/lib/apiDocs';
 import { serializeJsonLd } from '@/lib/jsonLd';
 
 export const metadata: Metadata = {
@@ -28,120 +34,17 @@ export const metadata: Metadata = {
   },
 };
 
-const ENDPOINTS = [
-  {
-    method: 'GET',
-    path: '/api/v1/search',
-    title: 'Search servers',
-    desc: 'Keyword, semantic and category search over listed servers, ranked toward ones we have seen run. Optional transport=stdio|remote and verified=1 filters. Returns install hints with confidence scores.',
-    example: 'https://allmcps.com/api/v1/search?q=github&limit=5',
-  },
-  {
-    method: 'GET',
-    path: '/api/v1/servers/{id}',
-    title: 'Get server by ID',
-    desc: "Single listing with quality score, popularity signals, public metadata, and a configs array with ready-to-paste setup for each MCP client (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Cline, Zed, Codex, Gemini CLI, JetBrains, Roo Code, Continue, LM Studio). configs is null when the install is not confirmed. toolsPartial is true (with toolsPagesRead) when our tools/list scan stopped before the end, so tools holds only part of the server's list. Pending, rejected and flagged listings return 404.",
-    example: 'https://allmcps.com/api/v1/servers/github-github-mcp-server',
-  },
-  {
-    method: 'GET',
-    path: '/api/v1/mcp/{id}/markdown',
-    title: 'Markdown detail',
-    desc: 'LLM-friendly Markdown for a listing. Also available via Accept: text/markdown on /mcp/{id}.',
-    example: 'https://allmcps.com/mcp/github-github-mcp-server.md',
-  },
-  {
-    method: 'GET',
-    path: '/api/v1/health',
-    title: 'Service health',
-    desc: 'Lightweight health probe for monitors and agents.',
-    example: 'https://allmcps.com/api/v1/health',
-  },
-  {
-    method: 'GET',
-    path: '/api/badge/{id}',
-    title: 'SVG badge',
-    desc: 'Dynamic badge for READMEs and docs. Use dofollow links when embedding for reciprocal SEO.',
-    example:
-      'https://allmcps.com/api/badge/github-github-mcp-server?style=shield',
-  },
-  {
-    method: 'POST',
-    path: '/api/v1/submit',
-    title: 'Agent submission',
-    desc: 'Submit a new MCP listing programmatically (requires email). Accepts the same optional enrichment fields as the /api/mcp submit_mcp_server tool (tags, license, authType, pricingModel, maintenanceStatus, compatibleClients, supportUrl, suggested install command/args). Human form is /submit.',
-    example: 'POST https://allmcps.com/api/v1/submit',
-  },
-  {
-    method: 'GET',
-    path: '/api/v1/categories',
-    title: 'List categories',
-    desc: 'Every category AllMCPs accepts, with label, emoji, slug, and group — use to pick a valid "category" value before submitting.',
-    example: 'https://allmcps.com/api/v1/categories',
-  },
-  {
-    method: 'POST',
-    path: '/api/v1/agent/register',
-    title: 'Agent registration',
-    desc: 'Register an AI agent with email to receive a 6-digit verification code.',
-    example: 'POST https://allmcps.com/api/v1/agent/register',
-  },
-  {
-    method: 'POST',
-    path: '/api/v1/agent/register/confirm',
-    title: 'Confirm registration & mint Bearer token',
-    desc: 'Exchange 6-digit confirmation code for an amcp_... agent Bearer token.',
-    example: 'POST https://allmcps.com/api/v1/agent/register/confirm',
-  },
-  {
-    method: 'POST',
-    path: '/api/v1/agent/claim',
-    title: 'Claim listing via agent',
-    desc: 'Claim an MCP server listing programmatically using DNS TXT record, site badge, or GitHub README proof.',
-    example: 'POST https://allmcps.com/api/v1/agent/claim',
-  },
-  {
-    method: 'POST',
-    path: '/api/v1/agent/revoke',
-    title: 'Revoke agent token',
-    desc: 'Revoke an active agent Bearer token.',
-    example: 'POST https://allmcps.com/api/v1/agent/revoke',
-  },
-  {
-    method: 'POST',
-    path: '/api/v1/inspect',
-    title: 'Live MCP inspector',
-    desc: 'Proxy tools/list (and related methods) against a remote MCP endpoint for debugging.',
-    example: 'POST https://allmcps.com/api/v1/inspect',
-  },
-  {
-    method: 'GET',
-    path: '/api/mcp',
-    title: 'Remote MCP server',
-    desc: "AllMCPs itself as a remote MCP server (protocol 2026-07-28, plus initialize-based 2025-11-25 and earlier): search with transport and verified-only filters, per-client install configs, alternatives, side-by-side comparison, stack recommendations, categories, boosting, and a fully schema'd submit_mcp_server tool (call tools/list for the exact enum values). Also available as the allmcps-server npm package (stdio bridge to this same endpoint).",
-    example: 'https://allmcps.com/api/mcp',
-  },
-] as const;
-
 const endpointId = (path: string) =>
   `ep-${path
     .replace(/^\/api\//, '')
     .replace(/[^a-z0-9]+/gi, '-')
     .replace(/-+$/, '')}`;
 
-/** Copyable curl for an endpoint example (GET URL or "POST <url>"). */
-function curlFor(method: string, example: string): string {
-  const url = example.replace(/^POST\s+/, '');
-  if (method === 'POST') {
-    return `curl -X POST "${url}" -H "Content-Type: application/json" -d '{}'`;
-  }
-  return `curl "${url}"`;
-}
-
 const TOC: TocItem[] = [
   { id: 'quick-start', text: 'Quick start' },
+  { id: 'mcp-server', text: 'Use AllMCPs as an MCP server' },
   { id: 'endpoints', text: 'Endpoints' },
-  ...ENDPOINTS.map((ep) => ({
+  ...API_ENDPOINTS.map((ep) => ({
     id: endpointId(ep.path),
     text: ep.title,
     level: 3,
@@ -258,10 +161,66 @@ export default function ApiDocsPage() {
         <h2 id="quick-start">Quick start</h2>
         <p>Search the directory from any HTTP client or agent:</p>
         <CopyCommand command='curl "https://allmcps.com/api/v1/search?q=postgres&limit=5"' />
+        <p>
+          The same reference as Markdown, for agents:{' '}
+          <a href="/docs/api.md">/docs/api.md</a>.
+        </p>
+
+        <h2 id="mcp-server">Use AllMCPs as an MCP server</h2>
+        <p>
+          The <code>allmcps-server</code> npm package (version{' '}
+          {MCP_SERVER_PACKAGE_VERSION}, Node.js 18+) runs AllMCPs as a local
+          stdio MCP server. It bridges to the remote endpoint at{' '}
+          <code>https://allmcps.com/api/mcp</code>, so the tool set is always
+          the live one, and you can also connect to that endpoint directly.
+          Version 2.0.0 renamed the <code>submit_mcp</code> tool to{' '}
+          <code>submit_mcp_server</code>.
+        </p>
+        <h3>Claude Code</h3>
+        <p>Local (stdio), through the npm package:</p>
+        <CopyCommand command={MCP_SERVER_SETUP.claudeCodeLocal} />
+        <p>Or the remote endpoint, with nothing to install:</p>
+        <CopyCommand command={MCP_SERVER_SETUP.claudeCodeRemote} />
+        <p>
+          Run <code>/mcp</code> inside Claude Code to check the server is
+          connected.
+        </p>
+        <h3>Claude Desktop</h3>
+        <p>
+          Settings → Developer → Edit Config, merge this into{' '}
+          <code>mcpServers</code> in <code>claude_desktop_config.json</code>,
+          then fully quit and reopen Claude Desktop:
+        </p>
+        <CopyBlock
+          code={MCP_SERVER_SETUP.claudeDesktopConfig}
+          title="claude_desktop_config.json"
+          language="json"
+        />
+        <p>
+          To use the remote endpoint instead, add it in the app: Customize →
+          Connectors → Add custom connector, then paste{' '}
+          <code>https://allmcps.com/api/mcp</code>.
+        </p>
+        <h3>CLI mode</h3>
+        <p>
+          With a subcommand, the same package is a scriptable CLI over the REST
+          API. Each command prints JSON to stdout:
+        </p>
+        <CopyBlock code={MCP_SERVER_SETUP.cli} language="bash" />
+        <p>
+          Tools include <code>search_mcp_servers</code>,{' '}
+          <code>get_mcp_install_config</code>, <code>get_mcp_alternatives</code>
+          , <code>compare_mcp_servers</code>, <code>recommend_mcp_stack</code>,{' '}
+          <code>list_mcp_categories</code> and <code>submit_mcp_server</code>.
+          Call <code>tools/list</code> for every tool and its full input schema.
+          Other clients:{' '}
+          <Link href="/mcp/allmcps-server">the allmcps-server listing</Link> has
+          configs for 13 of them.
+        </p>
 
         <h2 id="endpoints">Endpoints</h2>
         <ul className="api-endpoints">
-          {ENDPOINTS.map((ep) => {
+          {API_ENDPOINTS.map((ep) => {
             const isUrl = ep.example.startsWith('http');
             return (
               <li key={ep.path + ep.method} id={endpointId(ep.path)}>
@@ -277,6 +236,13 @@ export default function ApiDocsPage() {
                   <h3 className="api-endpoint-title">{ep.title}</h3>
                   <p className="api-endpoint-desc">{ep.desc}</p>
                   <CopyCommand command={curlFor(ep.method, ep.example)} />
+                  {ep.sample ? (
+                    <CopyBlock
+                      code={ep.sample}
+                      title="Example response (trimmed)"
+                      language="json"
+                    />
+                  ) : null}
                   {isUrl ? (
                     <a
                       href={ep.example}
