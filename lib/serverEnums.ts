@@ -17,6 +17,31 @@ export const PRICING_MODEL_LABELS: Record<PricingModel, string> = {
   byok: 'Bring your own API key (usage-based cost)',
 };
 
+/** Longest pricing note owners (dashboard edit) and admins may save. */
+export const PRICING_NOTES_MAX_CHARS = 280;
+
+/**
+ * The servers-column patch for an admin's pricing edit. Only fields that were
+ * sent are touched; '' clears the column so the page stops showing pricing.
+ */
+export function pricingEditPatch(edit: {
+  pricingModel?: PricingModel | '';
+  pricingNotes?: string;
+}): { pricingModel?: PricingModel | null; pricingNotes?: string | null } {
+  const patch: {
+    pricingModel?: PricingModel | null;
+    pricingNotes?: string | null;
+  } = {};
+  if (edit.pricingModel !== undefined) {
+    patch.pricingModel = edit.pricingModel || null;
+  }
+  if (edit.pricingNotes !== undefined) {
+    patch.pricingNotes =
+      edit.pricingNotes.trim().slice(0, PRICING_NOTES_MAX_CHARS) || null;
+  }
+  return patch;
+}
+
 export const AUTH_TYPES = ['none', 'api_key', 'oauth', 'other'] as const;
 export type AuthType = (typeof AUTH_TYPES)[number];
 export const AUTH_TYPE_LABELS: Record<AuthType, string> = {

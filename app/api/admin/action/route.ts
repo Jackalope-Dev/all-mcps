@@ -58,6 +58,11 @@ import {
   pendingRevisionToDbPatch,
 } from '../../../../lib/pendingRevision';
 import { WITHDRAWN_STATUS } from '../../../../lib/servability';
+import {
+  PRICING_MODELS,
+  PRICING_NOTES_MAX_CHARS,
+  pricingEditPatch,
+} from '../../../../lib/serverEnums';
 import { parseServerTools } from '../../../../lib/servers';
 import { setupStepsEditPatch } from '../../../../lib/setupSteps';
 import { upsertSignals } from '../../../../lib/signalStore';
@@ -108,6 +113,9 @@ const actionSchema = z.object({
       category: z.string().trim().min(1).max(100).optional(),
       url: z.string().trim().min(1).optional(),
       websiteUrl: z.string().trim().optional(),
+      /** '' clears the pricing (the page then shows none). */
+      pricingModel: z.enum(PRICING_MODELS).or(z.literal('')).optional(),
+      pricingNotes: z.string().trim().max(PRICING_NOTES_MAX_CHARS).optional(),
       targetId: z.string().trim().min(1).optional(),
       /** lib/setupSteps.ts text format; '' clears the steps. */
       setupSteps: z.string().max(12_000).optional(),
@@ -348,6 +356,14 @@ export async function POST(req: Request) {
         updates.websiteBacklinkOk = false;
         updates.reciprocalBadgeOk = badgeRows[0]?.readmeBadgeOk ?? false;
       }
+
+      Object.assign(
+        updates,
+        pricingEditPatch({
+          pricingModel: fields.pricingModel,
+          pricingNotes: fields.pricingNotes,
+        }),
+      );
 
       if (fields.setupSteps !== undefined) {
         const sourceUrl = fields.setupSourceUrl ?? '';

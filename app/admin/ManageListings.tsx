@@ -40,6 +40,12 @@ import { notifyAdminStatsChanged } from '../../lib/adminStatsRefresh';
 import { DIRECTORY_CATEGORIES } from '../../lib/categories';
 import { OFFICIAL_SOURCES } from '../../lib/featuredStatus';
 import type { ModerationReason } from '../../lib/moderationReasons';
+import {
+  PRICING_MODEL_LABELS,
+  PRICING_MODELS,
+  PRICING_NOTES_MAX_CHARS,
+  type PricingModel,
+} from '../../lib/serverEnums';
 import { AdminEmpty, AdminModal, AdminSkeletonList } from './AdminUi';
 import {
   ModerationReasonPicker,
@@ -91,6 +97,8 @@ type Listing = {
   upvotes?: number;
   copies?: number;
   ownerUserId?: string | null;
+  pricingModel?: string | null;
+  pricingNotes?: string | null;
 };
 
 type EditFields = {
@@ -99,6 +107,9 @@ type EditFields = {
   category: string;
   url: string;
   websiteUrl: string;
+  /** '' clears it. */
+  pricingModel: PricingModel | '';
+  pricingNotes: string;
   targetId?: string;
 };
 
@@ -216,6 +227,8 @@ export default function ManageListings({
     category: '',
     url: '',
     websiteUrl: '',
+    pricingModel: '',
+    pricingNotes: '',
   });
 
   const requestIdRef = useRef<number>(0);
@@ -437,6 +450,12 @@ export default function ManageListings({
       category: listing.category,
       url: listing.url,
       websiteUrl: listing.websiteUrl || '',
+      pricingModel: (PRICING_MODELS as readonly string[]).includes(
+        listing.pricingModel ?? '',
+      )
+        ? (listing.pricingModel as PricingModel)
+        : '',
+      pricingNotes: listing.pricingNotes || '',
     });
   };
 
@@ -448,6 +467,8 @@ export default function ManageListings({
         category: editForm.category.trim(),
         url: editForm.url.trim(),
         websiteUrl: editForm.websiteUrl.trim(),
+        pricingModel: editForm.pricingModel,
+        pricingNotes: editForm.pricingNotes.trim(),
       },
     });
   };
@@ -970,6 +991,43 @@ export default function ManageListings({
                             }))
                           }
                           placeholder="Website URL"
+                        />
+                      </label>
+                    </div>
+                    <div className="adm-form-grid">
+                      <label className="adm-field">
+                        <span>Pricing</span>
+                        <select
+                          className="form-input"
+                          value={editForm.pricingModel}
+                          onChange={(e) =>
+                            setEditForm((f) => ({
+                              ...f,
+                              pricingModel: e.target.value as PricingModel | '',
+                            }))
+                          }
+                        >
+                          <option value="">Not set</option>
+                          {PRICING_MODELS.map((p) => (
+                            <option key={p} value={p}>
+                              {PRICING_MODEL_LABELS[p]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="adm-field">
+                        <span>Pricing notes</span>
+                        <input
+                          className="form-input"
+                          value={editForm.pricingNotes}
+                          maxLength={PRICING_NOTES_MAX_CHARS}
+                          onChange={(e) =>
+                            setEditForm((f) => ({
+                              ...f,
+                              pricingNotes: e.target.value,
+                            }))
+                          }
+                          placeholder="e.g. Free tier: 100 req/day; Pro $20/month"
                         />
                       </label>
                     </div>
