@@ -242,7 +242,10 @@ export default async function TestedServersPage({
                 <p>
                   <small>
                     Passed on {formatDay(s.checkedAt)}
-                    {s.toolCount ? `, ${s.toolCount} tools listed` : ''}.
+                    {s.toolCount
+                      ? `, ${s.toolCount} ${s.toolCount === 1 ? 'tool' : 'tools'} listed`
+                      : ''}
+                    .
                   </small>
                 </p>
                 {config ? (
