@@ -22,6 +22,7 @@ import {
   safeDateISO,
 } from './sitemapHelpers';
 import { getAllTagsWithCounts } from './tags';
+import { TESTED_CLIENTS, testedClientPath } from './testedClients';
 
 const BASE = 'https://allmcps.com';
 
@@ -58,6 +59,12 @@ export async function buildCoreSitemap(
     staticEntry('/guides', 'monthly', 0.9),
     staticEntry('/what-is-mcp', 'monthly', 0.9),
     staticEntry('/find-mcp-servers', 'monthly', 0.9),
+    staticEntry('/smithery-alternatives', 'monthly', 0.85),
+    staticEntry('/glama-alternatives', 'monthly', 0.85),
+    staticEntry('/pulsemcp-alternatives', 'monthly', 0.85),
+    ...TESTED_CLIENTS.map((c) =>
+      staticEntry(testedClientPath(c.slug), 'weekly', 0.8),
+    ),
     staticEntry('/guide', 'monthly', 0.9),
     staticEntry('/build-mcp-server', 'monthly', 0.9),
     staticEntry('/mcp-security', 'monthly', 0.9),

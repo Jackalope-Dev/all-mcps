@@ -94,6 +94,55 @@ export const GUIDES: GuideEntry[] = [
     ],
   },
   {
+    href: '/smithery-alternatives',
+    title: 'Smithery Alternatives',
+    shortTitle: 'Smithery alternatives',
+    description:
+      'What stopped working when Smithery shut down its MCP proxy on October 31, 2026, how to fix a config that used it, and the directories to use instead.',
+    topic: 'basics',
+    level: 'Beginner',
+    readMinutes: 5,
+    icon: 'search',
+    highlights: [
+      'What changed on October 31, 2026',
+      'Replacing a Smithery URL in your config',
+      'Glama, PulseMCP and AllMCPs compared',
+      'Where hosted options fit better',
+    ],
+  },
+  {
+    href: '/glama-alternatives',
+    title: 'Glama Alternatives',
+    shortTitle: 'Glama alternatives',
+    description:
+      'Other places to find MCP servers, what each does better, and when Glama, the largest index, is still the one to use.',
+    topic: 'basics',
+    level: 'Beginner',
+    readMinutes: 4,
+    icon: 'search',
+    highlights: [
+      'Fact-by-fact comparison with sources',
+      'Where Glama is the better choice',
+      'Which alternative for which job',
+    ],
+  },
+  {
+    href: '/pulsemcp-alternatives',
+    title: 'PulseMCP Alternatives',
+    shortTitle: 'PulseMCP alternatives',
+    description:
+      'Directories with install configs you can paste into Claude, Cursor or Windsurf, and what PulseMCP still does best.',
+    topic: 'basics',
+    level: 'Beginner',
+    readMinutes: 4,
+    icon: 'search',
+    highlights: [
+      'Copy-paste configs per client',
+      'Open submissions while PulseMCP’s are paused',
+      'Where PulseMCP is the better choice',
+    ],
+  },
+  {
     href: '/guide',
     title: 'LLM Agents Setup & Configuration Guide',
     shortTitle: 'LLM Agents Guide',

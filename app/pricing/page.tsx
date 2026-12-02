@@ -63,7 +63,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'What is included in the Premium subscription ($19/mo)?',
-    a: 'Premium gives your MCP continuous featured rotation on the homepage and directory grid, real-time LLM access analytics, and a Premium label with a glowing featured card. It does not make a listing Verified (that takes an ownership claim), change its quality score or organic search order, or buy a dofollow link: a Premium website link is marked rel="sponsored" unless your site carries the free AllMCPs badge.',
+    a: 'Premium is billed monthly at $19; there is no annual plan. It gives your MCP continuous featured rotation on the homepage and directory grid, real-time LLM access analytics, and a Premium label with a glowing featured card. It does not make a listing Verified (that takes an ownership claim), change its quality score or organic search order, or buy a dofollow link: a Premium website link is marked rel="sponsored" unless your site carries the free AllMCPs badge.',
   },
   {
     q: 'How do I get a dofollow link to my project?',
@@ -333,7 +333,10 @@ export default async function PricingPage({
                 </li>
               ))}
             </ul>
-            <p className="acct-tier-foot">Cancel anytime in one click.</p>
+            <p className="acct-tier-foot">
+              Billed monthly; there is no annual plan. Cancel anytime in one
+              click.
+            </p>
           </article>
 
           <article className="acct-tier hue-orange">

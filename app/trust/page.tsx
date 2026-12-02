@@ -34,7 +34,11 @@ import type {
   CountryBreakdown,
   EndpointBreakdown,
 } from '../../lib/siteStats';
-import { AI_SYSTEM_CLASSES, getSiteStats } from '../../lib/siteStats';
+import {
+  AI_SYSTEM_CLASSES,
+  getSiteStats,
+  sandboxSummary,
+} from '../../lib/siteStats';
 import '../styles/account.css';
 
 // Callers we operate ourselves — their labels link out to the product.
@@ -558,27 +562,7 @@ function OpennessCard({
 
 export default async function TrustPage() {
   const stats = await getSiteStats();
-  // Sandbox outcomes. "Pass rate" used to be ok / all runs, but a third of
-  // runs time out (the check fell over, no signal about the server), and a
-  // server that starts and asks for API keys installed fine. So: started out
-  // of the runs with a clear answer.
-  const sv = stats.stdioVerifyStats;
-  // A cached stats copy from before these counts existed (site-stats/v3 is
-  // kept up to 24h) has no breakdown; reading it as zeros showed "100%
-  // started". Show no share until a fresh copy lands.
-  const hasBreakdown = sv.needsCredentialsCount != null;
-  const sandbox = {
-    hasBreakdown,
-    needsCredentials: sv.needsCredentialsCount ?? 0,
-    handshakeFailed: sv.handshakeFailedCount ?? 0,
-    installFailed: sv.installFailedCount ?? 0,
-    started: sv.okCount + (sv.needsCredentialsCount ?? 0),
-    conclusive:
-      sv.okCount +
-      (sv.needsCredentialsCount ?? 0) +
-      (sv.handshakeFailedCount ?? 0) +
-      (sv.installFailedCount ?? 0),
-  };
+  const sandbox = sandboxSummary(stats.stdioVerifyStats);
 
   const aiRows = stats.callerBreakdown30d.filter((r) =>
     AI_SYSTEM_CLASSES.includes(r.class),
@@ -907,7 +891,7 @@ export default async function TrustPage() {
                     }}
                   >
                     {!sandbox.hasBreakdown
-                      ? `${formatNumber(sv.okCount)} clean starts`
+                      ? `${formatNumber(stats.stdioVerifyStats.okCount)} clean starts`
                       : sandbox.conclusive > 0
                         ? `${pct(sandbox.started, sandbox.conclusive)} started`
                         : 'No runs yet'}

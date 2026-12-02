@@ -120,6 +120,31 @@ export type SiteStats = {
   recentCommitCount30d: number;
 };
 
+/**
+ * Sandbox outcomes as /trust and the comparison pages state them. "Pass rate"
+ * used to be ok / all runs, but a third of runs time out (the check fell
+ * over, no signal about the server), and a server that starts and asks for
+ * API keys installed fine. So: started out of the runs with a clear answer.
+ * A cached stats copy from before the breakdown existed (site-stats/v3 is
+ * kept up to 24h) has none; reading it as zeros showed "100% started", so
+ * callers show no share until `hasBreakdown`.
+ */
+export function sandboxSummary(sv: SiteStats['stdioVerifyStats']) {
+  const needsCredentials = sv.needsCredentialsCount ?? 0;
+  const handshakeFailed = sv.handshakeFailedCount ?? 0;
+  const installFailed = sv.installFailedCount ?? 0;
+  const started = sv.okCount + needsCredentials;
+  return {
+    hasBreakdown: sv.needsCredentialsCount != null,
+    tried: sv.totalTested,
+    needsCredentials,
+    handshakeFailed,
+    installFailed,
+    started,
+    conclusive: started + handshakeFailed + installFailed,
+  };
+}
+
 /** Same rule as lib/servability.ts: the listings browse, search and the exports serve. */
 function servable() {
   return and(eq(servers.status, 'active'), isNull(servers.staleFlaggedAt));

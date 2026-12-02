@@ -35,6 +35,8 @@ const COLUMNS: { heading: string; ariaLabel: string; links: FooterLink[] }[] = [
       { href: '/guides', label: 'Guides hub' },
       { href: '/what-is-mcp', label: 'What is MCP?' },
       { href: '/find-mcp-servers', label: 'Find MCP servers' },
+      { href: '/smithery-alternatives', label: 'Smithery alternatives' },
+      { href: '/tested-mcp-servers/windsurf', label: 'Sandbox-tested servers' },
       { href: '/guide', label: 'Install guide' },
       { href: '/build-mcp-server', label: 'Build an MCP server' },
       { href: '/deploy-mcp-server', label: 'Deploy an MCP server' },

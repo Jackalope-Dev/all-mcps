@@ -33,9 +33,11 @@ Disallow: /admin
 Disallow: /dashboard
 Disallow: /login
 Disallow: /verify-request
-# Search results aren't content (every listing is in the sitemap), and this
-# group overrides the * group, so it has to repeat these. ClaudeBot enumerated
-# 131 distinct /browse?q= searches in 15 min, each a full catalog search on D1.
+# Search results aren't content: every indexable listing is in the sitemap
+# (thin, duplicate and stale listings are noindex and left out of it, but stay
+# live). This group overrides the * group, so it has to repeat these.
+# ClaudeBot enumerated 131 distinct /browse?q= searches in 15 min, each a full
+# catalog search on D1.
 Disallow: /browse?
 Disallow: /api/browse
 

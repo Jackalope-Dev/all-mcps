@@ -489,7 +489,7 @@ function BrowseView({
         <p className="dir-browse-lead">
           {categoryLabel
             ? `Model Context Protocol servers in the ${categoryLabel} category.`
-            : 'Search the catalog, narrow by client, language and transport, and install in one step.'}
+            : 'Search the catalog, narrow by client, language and transport, and install in one step. Free to browse, no account needed. Listing a server is free too.'}
         </p>
       </header>
 

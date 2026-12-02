@@ -4,8 +4,14 @@ import type React from 'react';
 import { ArticleLayout } from '@/components/content/ArticleLayout';
 import { FaqSection } from '@/components/ui/FaqSection';
 import type { TocItem } from '@/components/ui/TableOfContents';
+import { getDirectoryNumbers } from '@/lib/directoryAlternatives';
 import { serializeJsonLd } from '@/lib/jsonLd';
 import { STATIC_PAGE_LASTMOD } from '@/lib/sitemapHelpers';
+
+// The "who AllMCPs is for" numbers are live (lib/siteStats.ts). D1 is not
+// reachable at build, so a prerender would bake in the snapshot fallback;
+// same reason as /trust.
+export const dynamic = 'force-dynamic';
 
 const PATH = '/find-mcp-servers';
 const URL = `https://allmcps.com${PATH}`;
@@ -118,6 +124,7 @@ const tocItems: TocItem[] = [
   { id: 'short-answer', text: 'The short answer' },
   { id: 'three-layers', text: 'Registry, directory, client catalog' },
   { id: 'where-to-look', text: 'Where to look, compared' },
+  { id: 'who-allmcps-is-for', text: 'Who AllMCPs is for' },
   { id: 'which-to-use', text: 'Which one to use when' },
   { id: 'choosing', text: 'How to choose a server' },
   { id: 'install', text: 'Installing what you found' },
@@ -132,7 +139,9 @@ function Ext({ href, children }: { href: string; children: React.ReactNode }) {
   );
 }
 
-export default function FindMcpServersPage() {
+export default async function FindMcpServersPage() {
+  const n = await getDirectoryNumbers();
+  const fmt = (v: number) => v.toLocaleString('en-US');
   return (
     <>
       <script
@@ -309,7 +318,7 @@ export default function FindMcpServersPage() {
                 A catalog of MCP servers and toolkits with managed
                 authentication, now part of Arcade. Its site says the earlier
                 Smithery proxy and managed identity were shut down on 31 October
-                2026.
+                2026 (<Link href="/smithery-alternatives">what changed</Link>).
               </td>
               <td>
                 Hosted toolkits where sign-in and credentials are handled for
@@ -367,6 +376,59 @@ export default function FindMcpServersPage() {
           official registry is the source of truth for publisher identity, and a
           client&rsquo;s own catalog is the easiest install when the server you
           want is in it.
+        </p>
+
+        <h2 id="who-allmcps-is-for">Who AllMCPs is for</h2>
+        <p>
+          AllMCPs is for developers who want to find a server for a job and
+          install it themselves in Claude Code, Claude Desktop, Cursor,
+          Windsurf, VS Code or another client, and for agents that search the
+          catalog through the API or MCP server. The numbers, live:
+        </p>
+        <ul>
+          <li>
+            {n.listings != null ? (
+              <strong>{fmt(n.listings)} servers listed. </strong>
+            ) : null}
+            Free to browse, with no account. Listing a server is free too.
+          </li>
+          {n.sandbox.tried > 0 ? (
+            <li>
+              <strong>
+                {fmt(n.sandbox.tried)} stdio packages sandbox-tested.
+              </strong>{' '}
+              {fmt(n.sandbox.started)} installed and started. The most adopted
+              servers that passed are listed with configs on{' '}
+              <Link href="/tested-mcp-servers/windsurf">
+                sandbox-tested servers
+              </Link>
+              .
+            </li>
+          ) : null}
+          {n.verifiedOrOfficial != null ? (
+            <li>
+              <strong>
+                {fmt(n.verifiedOrOfficial)} Verified owner or Official listings.
+              </strong>{' '}
+              Verified means the owner proved control of the listing; Official
+              means the company behind the product publishes it. Neither can be
+              bought.
+            </li>
+          ) : null}
+          <li>
+            <strong>Configs for 13 clients</strong> on every listing with a
+            confirmed install command, including the <code>claude mcp add</code>{' '}
+            command for Claude Code.
+          </li>
+        </ul>
+        <p>
+          It is not the right pick if you want servers hosted for you or sign-in
+          handled for you (AllMCPs does not host or proxy servers), or if you
+          need every server that exists (Glama indexes more). How AllMCPs
+          compares to each:{' '}
+          <Link href="/smithery-alternatives">Smithery alternatives</Link>,{' '}
+          <Link href="/glama-alternatives">Glama alternatives</Link> and{' '}
+          <Link href="/pulsemcp-alternatives">PulseMCP alternatives</Link>.
         </p>
 
         <h2 id="which-to-use">Which one to use when</h2>

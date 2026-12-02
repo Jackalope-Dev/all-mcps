@@ -118,8 +118,12 @@ const FAQ_ITEMS = [
     a: 'The owner proved control of the listing (Verified owner), or the company behind the product publishes it (Official). Paying never makes a listing Verified. Many also have live health checks. It is a signal, not a guarantee. Read the listing before you install.',
   },
   {
+    q: 'Is AllMCPs free? Do I need an account?',
+    a: 'Browsing, search, install configs, the API and the MCP server are free and need no account. Listing a server is free too: submit it with an email address, no account, and it goes live after review. Paid placements (from $5) are optional, always labelled, and never change Verified status or organic ranking.',
+  },
+  {
     q: 'How do I list my server?',
-    a: 'Submit at /submit, or POST to the catalog API at /api/v1/submit, which also makes it easy to have your coding agent file the listing for you.',
+    a: 'Submit at /submit, or POST to the catalog API at /api/v1/submit, which also makes it easy to have your coding agent file the listing for you. Listing is free.',
   },
 ];
 

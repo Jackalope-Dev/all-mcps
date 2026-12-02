@@ -162,7 +162,7 @@ export function HeroSection({ totalCount, featuredSlot }: HeroSectionProps) {
           style={{ '--i': 2 } as React.CSSProperties}
         >
           Search by the job you need done, check what a server actually does,
-          and install it in one click.
+          and install it in one click. Free to browse, no account needed.
         </p>
 
         {/* display: contents keeps the <search> landmark as the laid-out box. */}
