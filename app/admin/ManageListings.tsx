@@ -48,6 +48,10 @@ import {
 } from '../../lib/serverEnums';
 import { AdminEmpty, AdminModal, AdminSkeletonList } from './AdminUi';
 import {
+  changedListingEditFields,
+  type ListingEditFields,
+} from './listingEdit';
+import {
   ModerationReasonPicker,
   reasonsComplete,
 } from './ModerationReasonPicker';
@@ -101,17 +105,7 @@ type Listing = {
   pricingNotes?: string | null;
 };
 
-type EditFields = {
-  name: string;
-  description: string;
-  category: string;
-  url: string;
-  websiteUrl: string;
-  /** '' clears it. */
-  pricingModel: PricingModel | '';
-  pricingNotes: string;
-  targetId?: string;
-};
+type EditFields = ListingEditFields & { targetId?: string };
 
 const PAGE_SIZE = 25;
 
@@ -221,7 +215,7 @@ export default function ManageListings({
   const [customBoostDays, setCustomBoostDays] = useState('14');
 
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<EditFields>({
+  const [editForm, setEditForm] = useState<ListingEditFields>({
     name: '',
     description: '',
     category: '',
@@ -230,6 +224,10 @@ export default function ManageListings({
     pricingModel: '',
     pricingNotes: '',
   });
+  // What the editor opened with, so a save sends only what changed.
+  const [editOriginal, setEditOriginal] = useState<ListingEditFields | null>(
+    null,
+  );
 
   const requestIdRef = useRef<number>(0);
 
@@ -443,8 +441,7 @@ export default function ManageListings({
   };
 
   const startEdit = (listing: Listing) => {
-    setEditingId(listing.id);
-    setEditForm({
+    const form: ListingEditFields = {
       name: listing.name,
       description: listing.description,
       category: listing.category,
@@ -456,21 +453,22 @@ export default function ManageListings({
         ? (listing.pricingModel as PricingModel)
         : '',
       pricingNotes: listing.pricingNotes || '',
-    });
+    };
+    setEditingId(listing.id);
+    setEditOriginal(form);
+    setEditForm(form);
   };
 
   const saveEdit = (id: string) => {
-    runAction(id, 'edit', {
-      fields: {
-        name: editForm.name.trim(),
-        description: editForm.description.trim(),
-        category: editForm.category.trim(),
-        url: editForm.url.trim(),
-        websiteUrl: editForm.websiteUrl.trim(),
-        pricingModel: editForm.pricingModel,
-        pricingNotes: editForm.pricingNotes.trim(),
-      },
-    });
+    const fields = editOriginal
+      ? changedListingEditFields(editOriginal, editForm)
+      : {};
+    if (Object.keys(fields).length === 0) {
+      toast.info('No changes to save.');
+      setEditingId(null);
+      return;
+    }
+    runAction(id, 'edit', { fields });
   };
 
   const grantFeaturedModal = (id: string) => {

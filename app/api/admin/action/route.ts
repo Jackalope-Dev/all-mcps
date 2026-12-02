@@ -70,6 +70,7 @@ import { getAppUrl } from '../../../../lib/stripe';
 import { blockSubmitter } from '../../../../lib/submitterBlocks';
 import { classifyTags } from '../../../../lib/tagClassifier';
 import { isSafeSubmissionUrl } from '../../../../lib/urlSafety';
+import { websiteUrlEditPatch } from '../../../../lib/websiteUrlEdit';
 
 const actionSchema = z.object({
   id: z.string().min(1),
@@ -344,17 +345,21 @@ export async function POST(req: Request) {
             { status: 400 },
           );
         }
-        updates.websiteUrl = fields.websiteUrl || null;
-        // Admin retargeted the website — the old domain's backlink proof doesn't
-        // carry over. The repo README badge is independent, so keep it in the
-        // aggregate.
-        const badgeRows = await db
-          .select({ readmeBadgeOk: servers.readmeBadgeOk })
+        const storedRows = await db
+          .select({
+            websiteUrl: servers.websiteUrl,
+            readmeBadgeOk: servers.readmeBadgeOk,
+          })
           .from(servers)
           .where(eq(servers.id, id))
           .limit(1);
-        updates.websiteBacklinkOk = false;
-        updates.reciprocalBadgeOk = badgeRows[0]?.readmeBadgeOk ?? false;
+        Object.assign(
+          updates,
+          websiteUrlEditPatch(
+            storedRows[0] ?? { websiteUrl: null, readmeBadgeOk: false },
+            fields.websiteUrl,
+          ),
+        );
       }
 
       Object.assign(
