@@ -19,8 +19,8 @@ import { buildClientConfigs, serverConfigKey } from '../../lib/clientConfigs';
 import { trackCopyConfig, trackFeatureUse } from '../../lib/gtag';
 import {
   isUnverifiedInstall,
+  pickListingInstall,
   type ResolvedInstall,
-  resolveInstallConfig,
 } from '../../lib/installConfig';
 import { unmaskPaths } from '../../lib/payloadPaths';
 import type { SetupStep } from '../../lib/setupSteps';
@@ -156,41 +156,21 @@ export function InstallPanelClient(masked: InstallPanelProps) {
       installConfidence: server.installConfidence,
       suggestedInstallCommand: server.suggestedInstallCommand,
       suggestedInstallArgs: server.suggestedInstallArgs,
+      remoteEndpointUrl: server.remoteEndpointUrl,
     }),
     [server],
   );
 
   // A listing can have both a confirmed local (stdio) command and an
   // owner-set hosted endpoint. Offer both instead of silently picking one.
-  const localInstall = useMemo(
-    () => resolveInstallConfig(baseInput),
-    [baseInput],
-  );
-  const hostedInstall = useMemo(
-    () =>
-      server.remoteEndpointUrl
-        ? resolveInstallConfig({
-            ...baseInput,
-            remoteEndpointUrl: server.remoteEndpointUrl,
-          })
-        : null,
-    [baseInput, server.remoteEndpointUrl],
-  );
-  const localOk = !isUnverifiedInstall(localInstall);
-  const hostedOk = hostedInstall ? !isUnverifiedInstall(hostedInstall) : false;
-  const hasBoth = localOk && hostedOk && localInstall.kind !== 'remote';
-  const [mode, setMode] = useState<'local' | 'hosted'>('local');
   // A cached remote URL is not a local install, just an older guess at the
   // hosted one, so the owner-set endpoint replaces it rather than sitting
   // beside it ("Server URL" showed a /docs page above the real endpoint).
-  const install: ResolvedInstall =
-    hostedOk &&
-    hostedInstall &&
-    ((hasBoth && mode === 'hosted') ||
-      !localOk ||
-      localInstall.kind === 'remote')
-      ? hostedInstall
-      : localInstall;
+  const [mode, setMode] = useState<'local' | 'hosted'>('local');
+  const { install, hasBoth } = useMemo(
+    () => pickListingInstall(baseInput, mode),
+    [baseInput, mode],
+  );
   const unverified = isUnverifiedInstall(install);
 
   const [activeTab, setActiveTab] = useState('claude-desktop');

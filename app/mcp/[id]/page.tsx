@@ -25,6 +25,7 @@ import {
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { type CSSProperties, cache } from 'react';
+import { ClaudeCodeCommand } from '@/components/listing/ClaudeCodeCommand';
 import { CompareLink } from '@/components/listing/CompareLink';
 import { ExpandableDoc } from '@/components/listing/ExpandableDoc';
 import { InstallPanel } from '@/components/listing/InstallPanel';
@@ -1300,6 +1301,7 @@ export default async function MCPDetail({
                       : 'Open the project’s setup instructions'
                   }
                 />
+                <ClaudeCodeCommand server={server} />
                 <AdminSetupSteps
                   {...maskPaths({
                     serverId: server.id,

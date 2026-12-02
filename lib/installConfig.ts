@@ -417,6 +417,32 @@ export function resolveInstallConfig(
   };
 }
 
+type ListingInstallInput = Parameters<typeof resolveInstallConfig>[0];
+
+/**
+ * The install a listing's panel shows, from its local (stdio) resolution and
+ * its owner-set hosted endpoint. A listing can have both; the panel then
+ * offers a Local / Hosted switch (`hasBoth`) and starts on Local. A cached
+ * remote URL is not a local install, only an older guess at the hosted one, so
+ * the owner-set endpoint replaces it. Shared by the client panel and the
+ * server-rendered Claude Code line, so both show the same command.
+ */
+export function pickListingInstall(
+  input: ListingInstallInput,
+  mode: 'local' | 'hosted' = 'local',
+): { install: ResolvedInstall; hasBoth: boolean } {
+  const local = resolveInstallConfig({ ...input, remoteEndpointUrl: null });
+  const hosted = input.remoteEndpointUrl ? resolveInstallConfig(input) : null;
+  const localOk = !isUnverifiedInstall(local);
+  const hostedOk = hosted ? !isUnverifiedInstall(hosted) : false;
+  const hasBoth = localOk && hostedOk && local.kind !== 'remote';
+  const useHosted =
+    hostedOk &&
+    hosted !== null &&
+    ((hasBoth && mode === 'hosted') || !localOk || local.kind === 'remote');
+  return { install: useHosted && hosted ? hosted : local, hasBoth };
+}
+
 /**
  * Human/agent-readable caveat for a resolved install's confidence level. Shared by the
  * markdown export and the JSON search API so a "low"/"medium" install never ships

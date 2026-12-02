@@ -1393,6 +1393,20 @@ details[open] > summary .lst-chevron {
   color: var(--text-tertiary);
 }
 
+.lst-install-cli {
+  display: block;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .lst-check-line {
   display: flex;
   align-items: baseline;
