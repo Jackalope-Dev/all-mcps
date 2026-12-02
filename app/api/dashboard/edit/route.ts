@@ -19,6 +19,7 @@ import {
   normalizeCompatibleClients,
   normalizeTags,
   PRICING_MODELS,
+  PRICING_NOTES_MAX_CHARS,
   TAG_LIMITS,
 } from '@/lib/serverEnums';
 import {
@@ -48,7 +49,11 @@ const editSchema = z.object({
   websiteUrl: z.string().url().optional().or(z.literal('')),
   tags: z.array(z.string()).max(TAG_LIMITS.maxTags).optional(),
   pricingModel: optionalEnum(PRICING_MODELS),
-  pricingNotes: z.string().max(280).optional().or(z.literal('')),
+  pricingNotes: z
+    .string()
+    .max(PRICING_NOTES_MAX_CHARS)
+    .optional()
+    .or(z.literal('')),
   authType: optionalEnum(AUTH_TYPES),
   license: z.string().max(60).optional().or(z.literal('')),
   compatibleClients: z.array(z.string()).optional(),
