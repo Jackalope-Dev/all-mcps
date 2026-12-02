@@ -571,6 +571,16 @@ export default async function StateOfMcpPage() {
             snippetType="state_of_mcp_citation"
             toastMessage="Citation copied"
           />
+          <p>
+            Research built on this data:{' '}
+            <a
+              href="https://www.alekseialeinikov.com/en/blog/topics/security/mcp-server-security-best-practices-oauth-2026"
+              rel="noopener"
+            >
+              MCP Server Security Best Practices &amp; OAuth Guide
+            </a>{' '}
+            by Aleksei Aleinikov (December 2026).
+          </p>
         </section>
 
         <FaqSection
