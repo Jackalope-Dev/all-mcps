@@ -701,6 +701,15 @@ export async function POST(req: Request) {
         aiFaqAt: now,
         aiEnrichedAt: now,
       };
+      // The Documentation block. This action generated a new writeup and
+      // dropped it, so the block kept describing the old README while
+      // aiEnrichedAt: now held the cron's own rewrite back another 30 days
+      // (Winly, Dec 2026). An empty doc means the model's writeup was
+      // rejected (lib/aiContent.ts clampDoc): keep the one already live.
+      if (content.doc) {
+        updates.aiDoc = content.doc;
+        updates.aiDocAt = now;
+      }
       if (content.pricingModel) updates.pricingModel = content.pricingModel;
       if (content.authType) updates.authType = content.authType;
       if (content.license) updates.license = content.license;
