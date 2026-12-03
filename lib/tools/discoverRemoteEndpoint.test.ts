@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  checkEndpoint,
   discoverRemoteEndpoint,
   endpointCandidates,
   judgeCandidate,
@@ -426,5 +427,137 @@ describe('discoverRemoteEndpoint', () => {
     await expect(
       discoverRemoteEndpoint({ url: 'https://brainscanner.dev/' }),
     ).resolves.toBeNull();
+  });
+
+  it("finds a server named only in the site's llms.txt", async () => {
+    // The homepage links nothing, and no guess reaches `prod-mcp.`.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (!init?.method && url === 'https://brainscanner.dev/llms.txt') {
+          return new Response(
+            'Claude Code: `claude mcp add --transport http scan https://prod-mcp.brainscanner.dev/mcp`\nProduction MCP: https://prod-mcp.brainscanner.dev/mcp.',
+            { headers: { 'content-type': 'text/plain' } },
+          );
+        }
+        if (!init?.method) {
+          return new Response('<html>Welcome</html>', {
+            headers: { 'content-type': 'text/html' },
+          });
+        }
+        if (url === 'https://prod-mcp.brainscanner.dev/mcp') {
+          return new Response(handshake, {
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response('nope', { status: 404 });
+      }),
+    );
+    await expect(
+      discoverRemoteEndpoint({ url: 'https://brainscanner.dev/' }),
+    ).resolves.toEqual({
+      url: 'https://prod-mcp.brainscanner.dev/mcp',
+      authType: 'none',
+      source: 'linked',
+    });
+  });
+
+  it('reads a listing submitted by its markdown guide', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (
+          !init?.method &&
+          url === 'https://brainscanner.dev/install/agent.md'
+        ) {
+          return new Response(
+            'Connect at https://connect.brainscanner.dev/mcp to start.',
+            { headers: { 'content-type': 'text/markdown; charset=utf-8' } },
+          );
+        }
+        if (url === 'https://connect.brainscanner.dev/mcp' && init?.method) {
+          return new Response('{}', {
+            status: 401,
+            headers: { 'www-authenticate': oauthChallenge },
+          });
+        }
+        return new Response('nope', { status: 404 });
+      }),
+    );
+    await expect(
+      discoverRemoteEndpoint({
+        url: 'https://brainscanner.dev/install/agent.md',
+      }),
+    ).resolves.toEqual({
+      url: 'https://connect.brainscanner.dev/mcp',
+      authType: 'oauth',
+      source: 'linked',
+    });
+  });
+});
+
+describe('checkEndpoint', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads a handshake as live', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(handshake)),
+    );
+    await expect(
+      checkEndpoint('https://mcp.brainscanner.dev/mcp'),
+    ).resolves.toEqual({ live: true, authType: 'none' });
+  });
+
+  it('reads a web page or a 404 as not live', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response('<html>Docs</html>', {
+            headers: { 'content-type': 'text/html' },
+          }),
+      ),
+    );
+    await expect(
+      checkEndpoint('https://brainscanner.dev/mcp'),
+    ).resolves.toEqual({ live: false, authType: null });
+  });
+
+  it("doesn't call an endpoint dead when it could not be asked", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValue(new Error('Too many subrequests.'));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(
+      checkEndpoint('https://mcp.brainscanner.dev/mcp'),
+    ).resolves.toEqual({ live: null, authType: null });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('blocked', { status: 403 })),
+    );
+    await expect(
+      checkEndpoint('https://mcp.brainscanner.dev/mcp'),
+    ).resolves.toEqual({ live: null, authType: null });
+  });
+
+  it('answers on the second try after one failed request', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockRejectedValueOnce(new Error('connection reset'))
+        .mockResolvedValueOnce(
+          new Response('{}', {
+            status: 401,
+            headers: { 'www-authenticate': oauthChallenge },
+          }),
+        ),
+    );
+    await expect(
+      checkEndpoint('https://mcp.brainscanner.dev/mcp'),
+    ).resolves.toEqual({ live: true, authType: 'oauth' });
   });
 });

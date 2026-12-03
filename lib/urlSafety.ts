@@ -142,6 +142,25 @@ export function normalizeUrl(urlString: string): string {
   }
 }
 
+/**
+ * A listing's link without its `utm_*` tags. Submitters paste their own
+ * campaign link (`?utm_source=allmcps&utm_campaign=100sales`), and it would
+ * then be the listing's stored address: shown on the page, sent to crawlers,
+ * and probed as written. Our own outbound tags are added at render time.
+ */
+export function stripTrackingParams(urlString: string): string {
+  if (!/utm_/i.test(urlString)) return urlString;
+  try {
+    const parsed = new URL(urlString);
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (key.toLowerCase().startsWith('utm_')) parsed.searchParams.delete(key);
+    }
+    return parsed.href;
+  } catch {
+    return urlString;
+  }
+}
+
 const MAX_REDIRECTS = 5;
 
 /**

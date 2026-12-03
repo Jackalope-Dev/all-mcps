@@ -4,6 +4,7 @@ import {
   isSafeSubmissionUrl,
   normalizeUrl,
   safeFetch,
+  stripTrackingParams,
 } from './urlSafety';
 
 describe('pasted URL cleanup', () => {
@@ -17,6 +18,31 @@ describe('pasted URL cleanup', () => {
     const stored = 'https://mcp.brainscanner.dev/%20%20Copy%20endpoint';
     expect(firstUrlToken(stored, true)).toBe('https://mcp.brainscanner.dev/');
     expect(firstUrlToken(stored)).toBe(stored);
+  });
+});
+
+describe('stripTrackingParams', () => {
+  it("drops a submitter's campaign tags and keeps the rest", () => {
+    expect(
+      stripTrackingParams(
+        'https://brainscanner.dev/mcp?utm_source=allmcps&utm_campaign=100sales',
+      ),
+    ).toBe('https://brainscanner.dev/mcp');
+    expect(
+      stripTrackingParams(
+        'https://mcp.brainscanner.dev/?tools=scan&UTM_Medium=x#setup',
+      ),
+    ).toBe('https://mcp.brainscanner.dev/?tools=scan#setup');
+  });
+
+  it('leaves an untagged or unparseable value alone', () => {
+    expect(stripTrackingParams('https://brainscanner.dev/?ref=1')).toBe(
+      'https://brainscanner.dev/?ref=1',
+    );
+    expect(stripTrackingParams('not a url utm_source')).toBe(
+      'not a url utm_source',
+    );
+    expect(stripTrackingParams('')).toBe('');
   });
 });
 

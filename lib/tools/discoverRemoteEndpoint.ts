@@ -331,15 +331,27 @@ export function judgeCandidate(
   return { match, authType: null };
 }
 
-/** A listing's own web page as HTML, or null. Never throws. */
+/**
+ * Pages written for agents count as much as the HTML one: a listing submitted
+ * by its `/install/agent.md` guide, and a site's `/llms.txt`.
+ */
+const PAGE_CONTENT_TYPE = /html|text\/plain|text\/markdown/i;
+
+/**
+ * A listing's own web page (HTML, or the plain text or markdown a page for
+ * agents is served as), or null. Never throws.
+ */
 export async function fetchSitePage(url: string): Promise<string | null> {
   if (!isSafeSubmissionUrl(url)) return null;
   try {
     const res = await fetch(url, {
-      headers: { Accept: 'text/html' },
+      headers: { Accept: 'text/html, text/markdown, text/plain' },
       signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
     });
-    if (!res.ok || !(res.headers.get('content-type') || '').includes('html')) {
+    if (
+      !res.ok ||
+      !PAGE_CONTENT_TYPE.test(res.headers.get('content-type') || '')
+    ) {
       await res.body?.cancel().catch(() => {});
       return null;
     }
@@ -363,9 +375,18 @@ export async function discoverRemoteEndpoint(input: {
   isClaimedElsewhere?: (url: string) => Promise<boolean>;
 }): Promise<DiscoveredEndpoint | null> {
   const sites = ownSites(input.url, input.websiteUrl);
+  // The site's llms.txt is read beside its pages: a server on a subdomain no
+  // guess reaches (`prod-mcp.<site>/mcp`) is often named only there, and the
+  // homepage links nothing a crawler can follow to it.
+  const llmsTxt = [
+    ...new Set(sites.map((s) => `${new URL(s).origin}/llms.txt`)),
+  ];
   const [pages, remotes] = await Promise.all([
     Promise.all(
-      sites.map(async (url) => ({ url, html: await fetchSitePage(url) })),
+      [...sites, ...llmsTxt].map(async (url) => ({
+        url,
+        html: await fetchSitePage(url),
+      })),
     ).then((all) =>
       all.filter((p): p is { url: string; html: string } => p.html !== null),
     ),
@@ -403,20 +424,31 @@ export async function discoverRemoteEndpoint(input: {
 
 /**
  * Re-check an endpoint the listing already names (owner-set or discovered
- * earlier) and read its auth scheme. `live` false covers "answered, but not as
- * MCP" and "unreachable" alike, so callers must not clear anything on it.
+ * earlier) and read its auth scheme.
+ *
+ * `live` is false only when the endpoint itself said it isn't MCP (a web page,
+ * a 404). A timeout, a refused connection, a 403 bot wall or a 5xx is null:
+ * nothing was learned, so a caller must not record it as dead. The triage
+ * sweep used to, and Autotouch and Gralus (Dec 2026) both went from a live
+ * endpoint to "unhealthy" on one failed request, which Jev and the submission
+ * gate then read as no server. Asked twice before giving up.
  */
 export async function checkEndpoint(
   url: string,
-): Promise<{ live: boolean; authType: DiscoveredAuth | null }> {
+): Promise<{ live: boolean | null; authType: DiscoveredAuth | null }> {
   if (!isSafeSubmissionUrl(url)) return { live: false, authType: null };
-  try {
-    const { match, authType } = judgeCandidate(
-      await postInitialize(url),
-      'stated',
-    );
-    return { live: match, authType };
-  } catch {
-    return { live: false, authType: null };
+  let live: boolean | null = null;
+  for (let attempt = 0; attempt < 2 && live === null; attempt++) {
+    try {
+      const facts = await postInitialize(url);
+      const { match, authType } = judgeCandidate(facts, 'stated');
+      if (match) return { live: true, authType };
+      if (classifyProbeResponse(facts).verdict === 'not-mcp') live = false;
+    } catch (e) {
+      // Unreachable this time: asked once more, then left unknown. A timeout
+      // isn't retried, since a hung host would hold the sweep twice as long.
+      if ((e as Error)?.name === 'TimeoutError') break;
+    }
   }
+  return { live, authType: null };
 }

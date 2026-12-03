@@ -39,7 +39,11 @@ import {
   findNearDuplicateCandidates,
   normalizeNameSiteKey,
 } from './urlDedup';
-import { isSafeSubmissionUrl, normalizeUrl } from './urlSafety';
+import {
+  isSafeSubmissionUrl,
+  normalizeUrl,
+  stripTrackingParams,
+} from './urlSafety';
 
 /**
  * Shared intake for BOTH submission entry points — the human `/api/submit`
@@ -269,8 +273,8 @@ export async function prepareListingIntake(
   let description = (input.description || '').trim();
   const category = normalizeCategory(input.category || undefined);
 
-  let url = normalizeUrl(input.url || '');
-  let websiteUrl = normalizeUrl(input.websiteUrl || '');
+  let url = stripTrackingParams(normalizeUrl(input.url || ''));
+  let websiteUrl = stripTrackingParams(normalizeUrl(input.websiteUrl || ''));
   // A sample-config host (`https://example.com`) is nobody's server or site.
   // Ingest drops one quietly; a person or agent submitting it is told.
   if (isPlaceholderUrl(url) || isPlaceholderUrl(websiteUrl)) {

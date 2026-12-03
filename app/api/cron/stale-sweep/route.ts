@@ -791,7 +791,9 @@ export async function POST(req: Request) {
       },
     );
     // Pending rows get no health cron, so this check is the endpoint reading
-    // the automation gates use (lib/autoDecision.ts liveEndpoint).
+    // the automation gates use (lib/autoDecision.ts liveEndpoint). A check
+    // that learned nothing (live null: timeout, bot wall, 5xx) keeps the last
+    // reading instead of overwriting a live endpoint with "unhealthy".
     await runChunked(
       db,
       triaged
@@ -800,7 +802,10 @@ export async function POST(req: Request) {
           db
             .update(servers)
             .set({
-              remoteEndpointHealthy: endpoint?.live ?? null,
+              ...(endpoint?.live == null
+                ? {}
+                : { remoteEndpointHealthy: endpoint.live }),
+              ...(endpoint?.live ? { remoteEndpointHealthyAt: now } : {}),
               remoteEndpointCheckedAt: now,
               authType: sql`COALESCE(${servers.authType}, ${endpoint?.authType ?? null})`,
             })
