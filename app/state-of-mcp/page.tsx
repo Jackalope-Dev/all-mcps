@@ -421,6 +421,23 @@ export default async function StateOfMcpPage() {
               caption={`Pricing model, of ${fmt(pricingTotal)} servers where it could be determined.`}
             />
           </div>
+          <p className="som-note">
+            Outside data: a static source scan of 1,193 npm MCP packages by{' '}
+            <a href="https://entropy.correctover.com" rel="noopener">
+              Correctover
+            </a>{' '}
+            (December 4, 2026) found payment or fund-moving tool code in 791 of
+            them, and no auth reference near that code in 62 of those (7.8%). An
+            auth reference in the source doesn&apos;t mean auth is enforced on
+            that path. See the{' '}
+            <a
+              href="https://github.com/DSHCorrectover/mcp-atlas-census"
+              rel="noopener"
+            >
+              method and per-package results
+            </a>
+            .
+          </p>
         </Section>
 
         <Section
