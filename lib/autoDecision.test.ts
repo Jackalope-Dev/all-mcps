@@ -5,6 +5,9 @@ import {
   decideSubmissionFromStored,
   flagReason,
   type GateEvidence,
+  type GateEvidenceRow,
+  gateEvidenceFromRow,
+  isSharedGatewayEndpoint,
   NO_USAGE_YET,
 } from './autoDecision';
 
@@ -107,6 +110,28 @@ describe('decideSubmission', () => {
     expect(r?.reasons[0]).toMatch(/13 submissions pending/);
     expect(
       decideSubmission({ ...strong, sameSubmitterPending: 2 })?.decision,
+    ).toBe('approve');
+  });
+
+  it('keeps holding a batch while the admin works through it', () => {
+    // HTF Agentic (Dec 2026): 9 pending at once, but as they were approved
+    // one by one the pending count fell under the bar and the last read
+    // "approve". The window count does not shrink.
+    const r = decideSubmission({
+      ...strong,
+      sameSubmitterPending: 2,
+      sameSubmitterRecent: 9,
+    });
+    expect(r?.decision).toBe('hold');
+    expect(r?.reasons[0]).toMatch(
+      /9 submissions from this submitter in 7 days/,
+    );
+    expect(
+      decideSubmission({
+        ...strong,
+        sameSubmitterPending: 1,
+        sameSubmitterRecent: 4,
+      })?.decision,
     ).toBe('approve');
   });
 
@@ -315,5 +340,60 @@ describe('decideSubmissionFromStored', () => {
     ).toBe('reject');
     expect(decideSubmissionFromStored('not json')).toBeNull();
     expect(decideSubmissionFromStored(null)).toBeNull();
+  });
+});
+
+describe('shared gateway endpoints', () => {
+  it('recognises platform gateways, not a publisher Standby host', () => {
+    expect(
+      isSharedGatewayEndpoint('https://mcp.apify.com/?tools=acme/scraper'),
+    ).toBe(true);
+    expect(
+      isSharedGatewayEndpoint('https://server.smithery.ai/@acme/thing/mcp'),
+    ).toBe(true);
+    expect(
+      isSharedGatewayEndpoint('https://acme--scraper.apify.actor/mcp'),
+    ).toBe(false);
+    expect(isSharedGatewayEndpoint('https://brainscanner.dev/mcp')).toBe(false);
+    // A look-alike host must not pass for the gateway.
+    expect(isSharedGatewayEndpoint('https://mcpxapify.com/mcp')).toBe(false);
+    expect(isSharedGatewayEndpoint('not a url')).toBe(false);
+    expect(isSharedGatewayEndpoint(null)).toBe(false);
+  });
+
+  it('does not count a gateway handshake as the listing running', () => {
+    const row: GateEvidenceRow = {
+      name: 'Brainscanner',
+      description: 'Scans brains.',
+      url: 'https://apify.com/acme/brainscanner',
+      websiteUrl: null,
+      reviewFlagged: false,
+      githubStars: null,
+      triageVerdict: 'approve',
+      triageConfidence: 0.9,
+      mcpProbability: 0.9,
+      repoStatus: 'ok',
+      repoStars: null,
+      repoGoneCount: 0,
+      repoFirstGoneAt: null,
+      registryCheckedAt: null,
+      packageMissingAt: null,
+      packageDeprecated: null,
+      sandboxStatus: null,
+      remoteEndpointUrl: 'https://mcp.apify.com/?tools=acme/brainscanner',
+      remoteEndpointHealthy: true,
+      tools: null,
+    };
+    const now = new Date();
+    expect(gateEvidenceFromRow(row, now).liveEndpoint).toBe(false);
+    expect(
+      gateEvidenceFromRow(
+        {
+          ...row,
+          remoteEndpointUrl: 'https://acme--brainscanner.apify.actor/mcp',
+        },
+        now,
+      ).liveEndpoint,
+    ).toBe(true);
   });
 });

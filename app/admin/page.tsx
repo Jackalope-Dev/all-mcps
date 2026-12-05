@@ -88,8 +88,10 @@ async function getAdminData() {
       // backlog must never crowd genuine admin-review items out of the
       // QUEUE_LIMIT window (see AdminClient.tsx's manualPending/syncPending
       // split, which relies on manual rows actually being present here).
-      // Priority-review paid listings first within each group, then
-      // intake-flagged (likely spam / non-MCP) ones.
+      // Paid priority review first within each group, then oldest first, so
+      // the admin works the queue in the order it arrived and new submissions
+      // land at the bottom. Intake-flagged rows no longer jump the line (a
+      // burst of fresh flagged ones buried older work); their chip still shows.
       const pendingServers = await db
         .select()
         .from(servers)
@@ -97,8 +99,7 @@ async function getAdminData() {
         .orderBy(
           asc(sql`${servers.submitterEmail} IS NULL`),
           desc(servers.reviewPriority),
-          desc(servers.reviewFlagged),
-          desc(servers.createdAt),
+          asc(servers.createdAt),
         )
         .limit(QUEUE_LIMIT);
       // Track record per submitter email and domain, plus whether this is a
