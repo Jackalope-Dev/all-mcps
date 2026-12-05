@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import {
   autoDecisions,
@@ -99,6 +99,13 @@ export type GateEvidence = {
    * nothing else in the evidence tells it apart from a real new server.
    */
   sameSubmitterPending?: number;
+  /**
+   * Submissions from this email in the last BATCH_WINDOW_DAYS, whatever their
+   * status. The pending count alone shrinks as the admin works through a
+   * batch, so the last of one (HTF Agentic: 9 on Dec 3 2026, after 41 on
+   * Nov 30 - Dec 2) dropped under the bar and read "approve".
+   */
+  sameSubmitterRecent?: number;
 };
 
 export type GateResult = { decision: AutoDecision; reasons: string[] };
@@ -116,9 +123,31 @@ export type GateResult = { decision: AutoDecision; reasons: string[] };
 export const SUBMISSION_BAR = {
   mcpProbability: 0.6,
   stars: 5,
-  /** Pending submissions from one email at once before a human looks. */
+  /** Submissions from one email (pending, or within the window) before a human looks. */
   batch: 5,
 } as const;
+/** How far back the batch hold counts one submitter's submissions. */
+const BATCH_WINDOW_DAYS = 7;
+
+/**
+ * Hosts that serve MCP for many publishers at once (a platform's gateway, not
+ * the listing's own server). Every Apify actor answers at
+ * `mcp.apify.com/?tools=<actor>`, and one Dec 2026 submission stored Apify's
+ * generic docs tools there, so a handshake proves the platform runs, not the
+ * listing. An actor's own Standby host (`<user>--<actor>.apify.actor`) is not
+ * shared and still counts.
+ */
+const SHARED_GATEWAY_HOSTS =
+  /(^|.)(mcp.apify.com|smithery.ai|mcp.composio.dev|mcp.zapier.com|mcp.pipedream.net)$/i;
+
+export function isSharedGatewayEndpoint(url: string | null): boolean {
+  if (!url) return false;
+  try {
+    return SHARED_GATEWAY_HOSTS.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
 export const INGEST_BAR = {
   mcpProbability: 0.6,
   stars: 5,
@@ -194,11 +223,15 @@ export function decideSubmission(e: GateEvidence): GateResult | null {
       reasons: ['you rejected this listing before (resubmitted)'],
     };
   }
-  if ((e.sameSubmitterPending ?? 0) >= SUBMISSION_BAR.batch) {
+  const pending = e.sameSubmitterPending ?? 0;
+  const recent = e.sameSubmitterRecent ?? 0;
+  if (Math.max(pending, recent) >= SUBMISSION_BAR.batch) {
     return {
       decision: 'hold',
       reasons: [
-        `${e.sameSubmitterPending} submissions pending from this submitter at once`,
+        recent > pending
+          ? `${recent} submissions from this submitter in ${BATCH_WINDOW_DAYS} days`
+          : `${pending} submissions pending from this submitter at once`,
       ],
     };
   }
@@ -293,6 +326,7 @@ export function decideSubmissionFromStored(json: string | null) {
       policyFlags: e.policyFlags ?? [],
       priorRejection: e.priorRejection ?? false,
       sameSubmitterPending: e.sameSubmitterPending ?? 0,
+      sameSubmitterRecent: e.sameSubmitterRecent ?? 0,
     });
   } catch {
     return null;
@@ -361,6 +395,7 @@ export type GateEvidenceRow = {
   /** From submitterSignals(); left out where nobody looked them up. */
   priorRejection?: boolean;
   sameSubmitterPending?: number;
+  sameSubmitterRecent?: number;
 };
 
 export function gateEvidenceFromRow(
@@ -370,6 +405,7 @@ export function gateEvidenceFromRow(
   return {
     priorRejection: row.priorRejection ?? false,
     sameSubmitterPending: row.sameSubmitterPending ?? 0,
+    sameSubmitterRecent: row.sameSubmitterRecent ?? 0,
     triageVerdict: row.triageVerdict,
     triageConfidence: row.triageConfidence,
     mcpProbability: row.mcpProbability,
@@ -392,7 +428,9 @@ export function gateEvidenceFromRow(
       row.packageMissingAt == null &&
       !row.packageDeprecated,
     liveEndpoint:
-      Boolean(row.remoteEndpointUrl) && row.remoteEndpointHealthy === true,
+      Boolean(row.remoteEndpointUrl) &&
+      row.remoteEndpointHealthy === true &&
+      !isSharedGatewayEndpoint(row.remoteEndpointUrl),
     policyFlags: policyFlags(row),
   };
 }
@@ -458,6 +496,7 @@ async function priorRejections(db: Db, ids: string[]): Promise<Set<string>> {
 export type SubmitterSignals = {
   priorRejection: boolean;
   sameSubmitterPending: number;
+  sameSubmitterRecent: number;
 };
 
 /**
@@ -497,12 +536,35 @@ export async function submitterSignals(
       .groupBy(sql`lower(${servers.submitterEmail})`);
     for (const r of rows) pendingBy.set(r.email, Number(r.n));
   }
+  // Everything the same emails submitted in the window, decided or not. A
+  // range on idx_servers_status_created_id per status: only the window's rows
+  // are read, never the catalog.
+  const since = new Date(Date.now() - BATCH_WINDOW_DAYS * 86_400_000);
+  const recentBy = new Map<string, number>();
+  for (let i = 0; i < uniq.length; i += 90) {
+    const rows = await db
+      .select({
+        email: sql<string>`lower(${servers.submitterEmail})`,
+        n: sql<number>`count(*)`,
+      })
+      .from(servers)
+      .where(
+        and(
+          inArray(servers.status, ['pending', 'active', 'rejected']),
+          gte(servers.createdAt, since),
+          inArray(sql`lower(${servers.submitterEmail})`, uniq.slice(i, i + 90)),
+        ),
+      )
+      .groupBy(sql`lower(${servers.submitterEmail})`);
+    for (const r of rows) recentBy.set(r.email, Number(r.n));
+  }
   const rejected = await priorRejections(db, ids);
   for (const id of ids) {
     const email = emails.get(id);
     out.set(id, {
       priorRejection: rejected.has(id),
       sameSubmitterPending: email ? (pendingBy.get(email) ?? 0) : 0,
+      sameSubmitterRecent: email ? (recentBy.get(email) ?? 0) : 0,
     });
   }
   return out;

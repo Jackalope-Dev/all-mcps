@@ -2,7 +2,7 @@ import type { drizzle } from 'drizzle-orm/d1';
 import { reports } from '../db/schema';
 import { DEFAULT_SUBMIT_CATEGORY, normalizeCategory } from './categories';
 import { classifyCategory } from './categoryClassifier';
-import { endpointClaimedElsewhere } from './endpointOwnership';
+import { endpointOwner } from './endpointOwnership';
 import { isGenericWebsite } from './genericWebsite';
 import { getGithubToken, githubApiHeaders } from './githubAuth';
 import { policyFlags } from './listingPolicy';
@@ -424,12 +424,22 @@ export async function prepareListingIntake(
   // A submitted endpoint is checked the same way, so the automation gate can
   // count it as proof the server runs (lib/autoDecision.ts).
   const submittedEndpoint = remoteEndpointUrl;
+  // An endpoint another listing already owns is the surest duplicate signal
+  // intake gets (a re-submission under a new name, Giggal Dec 2026): keep the
+  // first owner seen and report it like a near match.
+  const ownerOf = endpointOwner(db);
+  const claimed: { owner: ExistingListingMatch | null } = { owner: null };
+  const noteOwner = async (u: string) => {
+    const owner = await ownerOf(u).catch(() => null);
+    if (owner && !claimed.owner) claimed.owner = owner;
+    return owner !== null;
+  };
   const discover = () =>
     discoverRemoteEndpoint({
       url,
       websiteUrl,
       description,
-      isClaimedElsewhere: endpointClaimedElsewhere(db),
+      isClaimedElsewhere: noteOwner,
     });
   const [review, endpoint] = await Promise.all([
     reviewListing({ name, description, url }),
@@ -444,6 +454,10 @@ export async function prepareListingIntake(
       : discover(),
   ]);
   if (endpoint) remoteEndpointUrl = endpoint.url;
+  // Discovery only asks about linked or guessed endpoints; a submitted one
+  // that answers is kept, but still checked for an owner.
+  if (submittedEndpoint && endpoint?.url === submittedEndpoint)
+    await noteOwner(submittedEndpoint);
   // An open endpoint's tool names, so the brochure check can see them before
   // anyone reviews it (lib/listingPolicy.ts).
   const toolsJson = endpoint ? await introspectToolsJson(endpoint.url) : null;
@@ -466,7 +480,7 @@ export async function prepareListingIntake(
     websiteUrl,
     category: resolvedCategory,
     signals: reviewColumns(review),
-    similar,
+    similar: similar ?? claimed.owner,
     values: {
       id,
       name,

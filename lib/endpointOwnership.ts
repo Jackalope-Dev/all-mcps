@@ -1,6 +1,7 @@
 import { and, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { drizzle } from 'drizzle-orm/d1';
 import { servers } from '../db/schema';
+import type { ExistingListingMatch } from './urlDedup';
 
 /** `https://x.dev/mcp` and `https://x.dev/mcp/` are one endpoint. */
 function endpointVariants(url: string): string[] {
@@ -21,6 +22,20 @@ export function endpointClaimedElsewhere(
   db: ReturnType<typeof drizzle>,
   selfId?: string,
 ): (url: string) => Promise<boolean> {
+  const owner = endpointOwner(db, selfId);
+  return async (url) => (await owner(url)) !== null;
+}
+
+/**
+ * The listing that already owns this endpoint, or null. Intake reads it as a
+ * duplicate signal: Giggal (Dec 2026) was submitted again under its SEO title,
+ * discovery rightly skipped the endpoint the live `giggal-ai` listing owns,
+ * and the copy was approved with nothing saying why.
+ */
+export function endpointOwner(
+  db: ReturnType<typeof drizzle>,
+  selfId?: string,
+): (url: string) => Promise<ExistingListingMatch | null> {
   return async (url) => {
     const variants = endpointVariants(url);
     const inList = sql.join(
@@ -36,11 +51,16 @@ export function endpointClaimedElsewhere(
       ) as SQL,
     ];
     if (selfId) conditions.push(ne(servers.id, selfId));
-    const rows = await db
-      .select({ id: servers.id })
+    const [row] = await db
+      .select({
+        id: servers.id,
+        name: servers.name,
+        status: servers.status,
+        url: servers.url,
+      })
       .from(servers)
       .where(and(...conditions))
       .limit(1);
-    return rows.length > 0;
+    return row ?? null;
   };
 }
