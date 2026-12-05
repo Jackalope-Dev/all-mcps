@@ -138,7 +138,7 @@ const BATCH_WINDOW_DAYS = 7;
  * shared and still counts.
  */
 const SHARED_GATEWAY_HOSTS =
-  /(^|.)(mcp.apify.com|smithery.ai|mcp.composio.dev|mcp.zapier.com|mcp.pipedream.net)$/i;
+  /(^|\.)(mcp\.apify\.com|smithery\.ai|mcp\.composio\.dev|mcp\.zapier\.com|mcp\.pipedream\.net)$/i;
 
 export function isSharedGatewayEndpoint(url: string | null): boolean {
   if (!url) return false;

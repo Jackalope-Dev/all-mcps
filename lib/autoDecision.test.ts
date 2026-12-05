@@ -355,6 +355,8 @@ describe('shared gateway endpoints', () => {
       isSharedGatewayEndpoint('https://acme--scraper.apify.actor/mcp'),
     ).toBe(false);
     expect(isSharedGatewayEndpoint('https://brainscanner.dev/mcp')).toBe(false);
+    // A look-alike host must not pass for the gateway.
+    expect(isSharedGatewayEndpoint('https://mcpxapify.com/mcp')).toBe(false);
     expect(isSharedGatewayEndpoint('not a url')).toBe(false);
     expect(isSharedGatewayEndpoint(null)).toBe(false);
   });
