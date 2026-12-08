@@ -76,10 +76,25 @@ export async function verifyResendSignature(opts: {
   });
 }
 
+/** The domain of "Name <a@b.c>" or a bare address, lowercased, or null. */
+export function mailDomain(address: string): string | null {
+  const m = /<([^>]+)>/.exec(address);
+  const at = (m ? m[1] : address).trim().toLowerCase().split('@');
+  return at.length === 2 && at[1] ? at[1] : null;
+}
+
+/** True when the sender is on `domain` or one of its subdomains (mail.x.com). */
+function sameMailDomain(from: string, domain: string): boolean {
+  const d = mailDomain(from);
+  const own = domain.trim().toLowerCase();
+  return !!d && (d === own || d.endsWith(`.${own}`));
+}
+
 type ResendEvent = {
   type?: string;
   data?: {
     email_id?: string;
+    from?: string;
     to?: string[] | string;
     bounce?: { type?: string; subType?: string };
   };
@@ -93,8 +108,17 @@ type ResendEvent = {
  */
 export function addressesToBlock(
   event: ResendEvent,
+  /**
+   * The domain AllMCPs sends from. Resend webhooks fire for every domain on
+   * the account, and other products share it: a bounce from their mail must
+   * not block that address here. Events from another sender are ignored.
+   */
+  ownDomain?: string | null,
 ): { emails: string[]; reason: string; emailId: string | null } | null {
   const data = event.data ?? {};
+  if (ownDomain && data.from && !sameMailDomain(data.from, ownDomain)) {
+    return null;
+  }
   let reason: string;
   if (event.type === 'email.bounced') {
     if (data.bounce?.type !== 'Permanent') return null;
