@@ -20,6 +20,7 @@ import {
   snapshotGateDecision,
 } from '../../../../lib/autoDecision';
 import { DEFAULT_SUBMIT_CATEGORY } from '../../../../lib/categories';
+import { withD1Retry } from '../../../../lib/d1Retry';
 import { cleanListingDescription } from '../../../../lib/description';
 import { recheckEndpointNow } from '../../../../lib/endpointRecheck';
 import { computeFeaturedUntil } from '../../../../lib/featuredGrant';
@@ -239,7 +240,12 @@ export async function POST(req: Request) {
 
     if (action === 'approve') {
       await snapshotGateDecision(db, id);
-      const approved = await approvePendingListing(db, id);
+      // The status update is guarded on status = 'pending', so a retry after
+      // D1 shed the first attempt can't approve twice (Dec 2026: an approve
+      // failed outright while D1 was overloaded at a cron tick).
+      const approved = await withD1Retry(`approve ${id}`, () =>
+        approvePendingListing(db, id),
+      );
       if (!approved) {
         return NextResponse.json(
           { error: 'Server not found or not in pending state.' },
@@ -291,13 +297,15 @@ export async function POST(req: Request) {
       await snapshotGateDecision(db, id);
       // The reason codes pick the email copy when the admin left the text
       // empty, and decide whether the submission is kept for an edit.
-      const rejected = await rejectPendingListing(db, id, {
-        feedback: reason,
-        reasons,
-        note: reasonNote,
-        source: source === 'triage' ? 'triage' : 'modal',
-        decidedBy: adminEmail,
-      });
+      const rejected = await withD1Retry(`reject ${id}`, () =>
+        rejectPendingListing(db, id, {
+          feedback: reason,
+          reasons,
+          note: reasonNote,
+          source: source === 'triage' ? 'triage' : 'modal',
+          decidedBy: adminEmail,
+        }),
+      );
       if (!rejected) {
         return NextResponse.json(
           { error: 'Server not found or not in pending state.' },
