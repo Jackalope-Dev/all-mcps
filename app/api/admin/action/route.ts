@@ -69,7 +69,7 @@ import { upsertSignals } from '../../../../lib/signalStore';
 import { getAppUrl } from '../../../../lib/stripe';
 import { blockSubmitter } from '../../../../lib/submitterBlocks';
 import { classifyTags } from '../../../../lib/tagClassifier';
-import { isSafeSubmissionUrl } from '../../../../lib/urlSafety';
+import { isSafeSubmissionUrl, normalizeUrl } from '../../../../lib/urlSafety';
 import { websiteUrlEditPatch } from '../../../../lib/websiteUrlEdit';
 
 const actionSchema = z.object({
@@ -114,6 +114,8 @@ const actionSchema = z.object({
       category: z.string().trim().min(1).max(100).optional(),
       url: z.string().trim().min(1).optional(),
       websiteUrl: z.string().trim().optional(),
+      /** The hosted MCP endpoint; '' clears it. */
+      remoteEndpointUrl: z.string().trim().max(2000).optional(),
       /** '' clears the pricing (the page then shows none). */
       pricingModel: z.enum(PRICING_MODELS).or(z.literal('')).optional(),
       pricingNotes: z.string().trim().max(PRICING_NOTES_MAX_CHARS).optional(),
@@ -360,6 +362,21 @@ export async function POST(req: Request) {
             fields.websiteUrl,
           ),
         );
+      }
+
+      if (fields.remoteEndpointUrl !== undefined) {
+        const endpoint = normalizeUrl(fields.remoteEndpointUrl);
+        if (endpoint && !isSafeSubmissionUrl(endpoint)) {
+          return NextResponse.json(
+            { error: 'MCP endpoint must be a public http(s) address.' },
+            { status: 400 },
+          );
+        }
+        // A new endpoint starts unproven; the health cron handshakes it (and
+        // reads its tools) on its next pass, or "Check health" does it now.
+        updates.remoteEndpointUrl = endpoint || null;
+        updates.remoteEndpointHealthy = null;
+        updates.remoteEndpointCheckedAt = null;
       }
 
       Object.assign(
