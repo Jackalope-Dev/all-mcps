@@ -329,7 +329,12 @@ export async function ingestCandidates(
         },
       );
     } catch (err) {
-      console.warn('[ingest] registry install refresh failed:', err);
+      const cause = (err as { cause?: unknown })?.cause;
+      console.warn(
+        '[ingest] registry install refresh failed:',
+        err instanceof Error ? err.message.slice(0, 300) : String(err),
+        cause instanceof Error ? `cause: ${cause.message}` : '',
+      );
       result.installRefreshFailed = true;
     }
   }
