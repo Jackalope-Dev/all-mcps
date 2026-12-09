@@ -1,4 +1,4 @@
-import { eq, like, or } from 'drizzle-orm';
+import { and, eq, gt, lt, or } from 'drizzle-orm';
 import type { drizzle } from 'drizzle-orm/d1';
 import { servers } from '../../db/schema';
 import { DEFAULT_SUBMIT_CATEGORY, normalizeCategory } from '../categories';
@@ -161,7 +161,12 @@ export function selectNewCandidates(
   return { fresh, alreadyListed, belowFloor };
 }
 
-/** First free id for `name`: the slug, else slug-2, slug-3… */
+/**
+ * First free id for `name`: the slug, else slug-2, slug-3… Ids under
+ * `slug-` are a range (`-` sorts just before `.`), not `LIKE 'slug-%'`: D1
+ * rejects a LIKE pattern over 50 bytes ("pattern too complex"), and a long
+ * registry name failed the whole ingest run (Dec 2026).
+ */
 async function freeListingId(db: Db, name: string): Promise<string> {
   const base = buildListingSlug(name);
   const taken = new Set(
@@ -169,7 +174,12 @@ async function freeListingId(db: Db, name: string): Promise<string> {
       await db
         .select({ id: servers.id })
         .from(servers)
-        .where(or(eq(servers.id, base), like(servers.id, `${base}-%`)))
+        .where(
+          or(
+            eq(servers.id, base),
+            and(gt(servers.id, `${base}-`), lt(servers.id, `${base}.`)),
+          ),
+        )
     ).map((r) => r.id),
   );
   if (!taken.has(base)) return base;
