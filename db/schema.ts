@@ -413,6 +413,42 @@ export const servers = sqliteTable(
     pendingScreenshotIdx: index('idx_servers_pending_screenshot')
       .on(table.createdAt)
       .where(sql`pending_screenshot_key IS NOT NULL`),
+    // Covering index for catalog-wide reads over the servable set
+    // (servableSql in lib/servability.ts): the State of MCP breakdowns
+    // (lib/ecosystemStats.ts), browse's trending sort (lib/browse.ts) and the
+    // category and plain counts. servers rows are wide (tools JSON, write-ups),
+    // so each of those used to visit every live row: one count took 0.7-7.7 s,
+    // and the State of MCP batch alone used up D1's 10-second limit window
+    // ("D1 DB is overloaded"), failing page loads and cron jobs around it
+    // (Dec 2026). Led by status + stale_flagged_at so the planner picks it over
+    // the one-column status indexes (a partial index lost to them), and holds
+    // every column those queries read, id included, so they never touch rows.
+    servableCoverIdx: index('idx_servers_servable_cover').on(
+      table.status,
+      table.staleFlaggedAt,
+      table.category,
+      table.installKind,
+      table.healthStatus,
+      table.createdAt,
+      table.isOfficial,
+      table.ownerVerified,
+      table.githubStars,
+      table.npmDownloads,
+      table.upvotes,
+      table.copies,
+      table.views,
+      table.toolsSource,
+      table.remoteEndpointHealthy,
+      table.installNeedsConfig,
+      table.vulnScannedAt,
+      table.vulnCriticalCount,
+      table.vulnHighCount,
+      table.installCommand,
+      table.authType,
+      table.pricingModel,
+      table.license,
+      table.id,
+    ),
     statusLastCheckedIdx: index('idx_servers_status_last_checked').on(
       table.status,
       table.lastCheckedAt,
