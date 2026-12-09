@@ -47,6 +47,7 @@ import {
   npmPackageFor,
   packageOwnership,
 } from '../../../../lib/packageRegistry';
+import { readTextCapped } from '../../../../lib/readCapped';
 import { githubRepoSlug } from '../../../../lib/repoUrl';
 import type {
   PartialToolScan,
@@ -155,7 +156,7 @@ async function fetchReadmeText(
     if (!res.ok) return null;
     // A catalog README describes other servers; nothing here may read it
     // as this listing's (see isCatalogReadme).
-    const text = await res.text();
+    const text = await readTextCapped(res, MAX_README_BYTES);
     const [owner, repo] = slug.split('/');
     return isCatalogReadme(text, owner, repo) ? null : text;
   } catch {
@@ -180,6 +181,15 @@ const CONCURRENCY = 6;
 const HEALTH_HISTORY_LIMIT = 96;
 /** Statements per db.batch. */
 const WRITE_CHUNK = 40;
+/**
+ * Body caps for the README and website reads (lib/readCapped.ts). One
+ * listing's website served a 62 MB binary, and reading it whole put every
+ * fast cron tick over the Worker's memory limit for days (Dec 2026); its
+ * results are written at the end of the batch, so it stayed due and did it
+ * again on the next tick.
+ */
+const MAX_README_BYTES = 512 * 1024;
+const MAX_WEBSITE_BYTES = 1024 * 1024;
 /** A cached endpoint must fail twice this far apart before its install is cleared. */
 const ENDPOINT_CONFIRM_MS = 24 * 60 * 60 * 1000;
 
@@ -523,7 +533,10 @@ async function checkListing(
       });
       websiteBacklinkOk =
         siteRes.ok &&
-        websiteHasReciprocalBadge(await siteRes.text(), server.id);
+        websiteHasReciprocalBadge(
+          await readTextCapped(siteRes, MAX_WEBSITE_BYTES),
+          server.id,
+        );
     } catch {
       websiteBacklinkOk = false;
     }

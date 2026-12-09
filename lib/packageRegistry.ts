@@ -1,3 +1,4 @@
+import { readBytesCapped } from './readCapped';
 import { githubRepoSlug } from './repoUrl';
 
 /**
@@ -310,39 +311,13 @@ async function registryFacts(
  */
 const MAX_REGISTRY_DOC_BYTES = 1_000_000;
 
-/**
- * The response body parsed as JSON, or undefined when it is larger than
- * `maxBytes` (the download is cancelled there, never buffered whole) or isn't
- * JSON.
- */
+/** The body parsed as JSON; undefined past `maxBytes` (lib/readCapped.ts) or not JSON. */
 async function readJsonCapped(
   res: Response,
   maxBytes: number = MAX_REGISTRY_DOC_BYTES,
 ): Promise<unknown> {
-  const declared = Number(res.headers.get('content-length'));
-  if (!res.body || (Number.isFinite(declared) && declared > maxBytes)) {
-    await res.body?.cancel().catch(() => {});
-    return undefined;
-  }
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > maxBytes) {
-      await reader.cancel().catch(() => {});
-      return undefined;
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
+  const bytes = await readBytesCapped(res, maxBytes);
+  if (!bytes) return undefined;
   try {
     return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
