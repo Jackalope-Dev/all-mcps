@@ -398,6 +398,21 @@ export const servers = sqliteTable(
       .where(
         sql`status = 'active' AND install_kind IS NULL AND setup_extracted_at IS NULL`,
       ),
+    // The admin page's moderation queues (owner edits, claims, logos,
+    // screenshots). Each holds a handful of rows, but without these every
+    // admin load walked all ~45k listings four times (Dec 2026).
+    pendingRevisionIdx: index('idx_servers_pending_revision')
+      .on(table.createdAt)
+      .where(sql`pending_revision IS NOT NULL`),
+    pendingClaimIdx: index('idx_servers_pending_claim')
+      .on(table.createdAt)
+      .where(sql`pending_claim_user_id IS NOT NULL`),
+    pendingLogoIdx: index('idx_servers_pending_logo')
+      .on(table.createdAt)
+      .where(sql`pending_logo_key IS NOT NULL`),
+    pendingScreenshotIdx: index('idx_servers_pending_screenshot')
+      .on(table.createdAt)
+      .where(sql`pending_screenshot_key IS NOT NULL`),
     statusLastCheckedIdx: index('idx_servers_status_last_checked').on(
       table.status,
       table.lastCheckedAt,
