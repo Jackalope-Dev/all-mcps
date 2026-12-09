@@ -48,8 +48,14 @@ async function fetchJson<T>(
   return null;
 }
 
-/** ~100 entries per page; a day's updates run ~1.3k, so this is generous headroom. */
-const REGISTRY_MAX_PAGES = 60;
+/**
+ * ~100 entries per page. The registry pages alphabetically by name, not by
+ * date, so a read cut off by this cap always drops the same late-alphabet
+ * names: at 60 pages that starved everything past ~6k entries once the
+ * registry hit ~2k updates a day (Dec 2026). Sized for a multi-day catch-up;
+ * a caught-up 15-minute run reads a page or two.
+ */
+const REGISTRY_MAX_PAGES = 300;
 
 /**
  * Official registry entries updated since `since`, latest versions only.

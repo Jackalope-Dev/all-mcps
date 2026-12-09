@@ -22,10 +22,11 @@ import type { IngestCandidate } from '../../../../lib/ingest/sources';
  * run (scripts/ingest-sources.mjs, now a manual backup).
  *
  *   ?source=registry  official MCP Registry, entries updated in the last
- *                     `hours` (default 6; scheduled every 4h with overlap,
- *                     plus a 30h catch-up once a day), or since the last run
- *                     that finished with nothing deferred if that is older
- *                     (job_cursors), capped at 72h
+ *                     `hours` (default 6; scheduled every 15 min with
+ *                     hours=1), or since the last run that finished with
+ *                     nothing deferred if that is older (job_cursors),
+ *                     capped at 14 days. New entries go in strongest first
+ *                     (rankBySignal in lib/ingest/run.ts)
  *   ?source=awesome   the community awesome-list READMEs (daily)
  *   ?source=npm       npm keyword search, rotating page (daily)
  *   ?source=github    GitHub topic search, pushed in the last week (daily)
@@ -44,7 +45,13 @@ const MAX_NEW = 40;
 const MAX_INSTALL_REFRESH = 40;
 /** The scheduled tick waits on this run alongside health/enrich/stale-sweep. */
 const BUDGET_MS = 4 * 60 * 1000;
-const MAX_REGISTRY_HOURS = 72;
+/**
+ * How far back a registry read may start. The cursor only moves once a run
+ * gets through everything it fetched, so while a backlog drains the window
+ * grows; anything that slid past this floor would never be read. 72 h lost
+ * entries when the registry ran at ~2k a day (Dec 2026).
+ */
+const MAX_REGISTRY_HOURS = 14 * 24;
 /** job_cursors row: where the registry read last finished with nothing deferred. */
 const REGISTRY_CURSOR = 'ingest:registry';
 

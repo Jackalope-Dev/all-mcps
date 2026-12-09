@@ -435,6 +435,13 @@
       "when": 1796775339973,
       "tag": "0080_servable_cover_index",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1796777158403,
+      "tag": "0081_identity_cover_index",
+      "breakpoints": true
     }
   ]
 }

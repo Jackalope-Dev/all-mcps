@@ -423,6 +423,24 @@ export const servers = sqliteTable(
     // (Dec 2026). Led by status + stale_flagged_at so the planner picks it over
     // the one-column status indexes (a partial index lost to them), and holds
     // every column those queries read, id included, so they never touch rows.
+    // Covering index for the per-candidate identity checks: ingest's existing
+    // keys (lib/ingest/run.ts), near-duplicate matching (lib/urlDedup.ts, LIKE
+    // over name/url/website, which no index can seek) and endpoint ownership
+    // (lib/endpointOwnership.ts). Each used to walk the wide servers rows, up
+    // to 1.9 s a call, and ingest now runs every 15 minutes (Dec 2026); a scan
+    // of this narrow copy is a fraction of that.
+    identityCoverIdx: index('idx_servers_identity_cover').on(
+      table.url,
+      table.remoteEndpointUrl,
+      table.installPackage,
+      table.installKind,
+      table.installCommand,
+      table.status,
+      table.websiteUrl,
+      table.name,
+      table.description,
+      table.id,
+    ),
     servableCoverIdx: index('idx_servers_servable_cover').on(
       table.status,
       table.staleFlaggedAt,

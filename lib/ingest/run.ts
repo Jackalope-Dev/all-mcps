@@ -3,6 +3,7 @@ import type { drizzle } from 'drizzle-orm/d1';
 import { servers } from '../../db/schema';
 import { DEFAULT_SUBMIT_CATEGORY, normalizeCategory } from '../categories';
 import { classifyCategory } from '../categoryClassifier';
+import { withD1Retry } from '../d1Retry';
 import { cleanListingDescription } from '../description';
 import { parseServerName } from '../displayName';
 import { isGenericListingName } from '../genericName';
@@ -97,6 +98,25 @@ async function loadExistingKeys(db: Db) {
     else idsByPackage.set(rk, [r.id]);
   }
   return { urlKeys, packageKeys, idsByPackage };
+}
+
+/**
+ * New candidates, strongest first: a hosted endpoint someone can connect to,
+ * then a known repo with stars, then an installable package. A run inserts at
+ * most MAX_NEW, so when a burst outruns it (the registry took ~2k entries a
+ * day in Dec 2026) the ones a user can actually use land first and the rest
+ * wait for the next run. Stable, so equal candidates keep source order.
+ */
+export function rankBySignal(fresh: IngestCandidate[]): IngestCandidate[] {
+  const score = (c: IngestCandidate) =>
+    (c.remoteEndpointUrl ? 4 : 0) +
+    Math.min(Math.log10((c.githubStars ?? 0) + 1), 3) +
+    (parseGithubUrl(c.url) ? 1 : 0) +
+    (c.installPackage ? 1 : 0);
+  return fresh
+    .map((c, i) => ({ c, i, s: score(c) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map((x) => x.c);
 }
 
 /**
@@ -272,11 +292,12 @@ export async function ingestCandidates(
   candidates: IngestCandidate[],
   opts: IngestOptions,
 ): Promise<IngestResult> {
-  const existing = await loadExistingKeys(db);
-  const { fresh, alreadyListed, belowFloor } = selectNewCandidates(
-    candidates,
-    existing,
+  const existing = await withD1Retry('ingest existing keys', () =>
+    loadExistingKeys(db),
   );
+  const selected = selectNewCandidates(candidates, existing);
+  const { alreadyListed, belowFloor } = selected;
+  const fresh = rankBySignal(selected.fresh);
   const result: IngestResult = {
     fetched: candidates.length,
     belowFloor,
