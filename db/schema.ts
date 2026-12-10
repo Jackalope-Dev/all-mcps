@@ -398,6 +398,75 @@ export const servers = sqliteTable(
       .where(
         sql`status = 'active' AND install_kind IS NULL AND setup_extracted_at IS NULL`,
       ),
+    // The admin page's moderation queues (owner edits, claims, logos,
+    // screenshots). Each holds a handful of rows, but without these every
+    // admin load walked all ~45k listings four times (Dec 2026).
+    pendingRevisionIdx: index('idx_servers_pending_revision')
+      .on(table.createdAt)
+      .where(sql`pending_revision IS NOT NULL`),
+    pendingClaimIdx: index('idx_servers_pending_claim')
+      .on(table.createdAt)
+      .where(sql`pending_claim_user_id IS NOT NULL`),
+    pendingLogoIdx: index('idx_servers_pending_logo')
+      .on(table.createdAt)
+      .where(sql`pending_logo_key IS NOT NULL`),
+    pendingScreenshotIdx: index('idx_servers_pending_screenshot')
+      .on(table.createdAt)
+      .where(sql`pending_screenshot_key IS NOT NULL`),
+    // Covering index for catalog-wide reads over the servable set
+    // (servableSql in lib/servability.ts): the State of MCP breakdowns
+    // (lib/ecosystemStats.ts), browse's trending sort (lib/browse.ts) and the
+    // category and plain counts. servers rows are wide (tools JSON, write-ups),
+    // so each of those used to visit every live row: one count took 0.7-7.7 s,
+    // and the State of MCP batch alone used up D1's 10-second limit window
+    // ("D1 DB is overloaded"), failing page loads and cron jobs around it
+    // (Dec 2026). Led by status + stale_flagged_at so the planner picks it over
+    // the one-column status indexes (a partial index lost to them), and holds
+    // every column those queries read, id included, so they never touch rows.
+    // Covering index for the per-candidate identity checks: ingest's existing
+    // keys (lib/ingest/run.ts), near-duplicate matching (lib/urlDedup.ts, LIKE
+    // over name/url/website, which no index can seek) and endpoint ownership
+    // (lib/endpointOwnership.ts). Each used to walk the wide servers rows, up
+    // to 1.9 s a call, and ingest now runs every 15 minutes (Dec 2026); a scan
+    // of this narrow copy is a fraction of that.
+    identityCoverIdx: index('idx_servers_identity_cover').on(
+      table.url,
+      table.remoteEndpointUrl,
+      table.installPackage,
+      table.installKind,
+      table.installCommand,
+      table.status,
+      table.websiteUrl,
+      table.name,
+      table.description,
+      table.id,
+    ),
+    servableCoverIdx: index('idx_servers_servable_cover').on(
+      table.status,
+      table.staleFlaggedAt,
+      table.category,
+      table.installKind,
+      table.healthStatus,
+      table.createdAt,
+      table.isOfficial,
+      table.ownerVerified,
+      table.githubStars,
+      table.npmDownloads,
+      table.upvotes,
+      table.copies,
+      table.views,
+      table.toolsSource,
+      table.remoteEndpointHealthy,
+      table.installNeedsConfig,
+      table.vulnScannedAt,
+      table.vulnCriticalCount,
+      table.vulnHighCount,
+      table.installCommand,
+      table.authType,
+      table.pricingModel,
+      table.license,
+      table.id,
+    ),
     statusLastCheckedIdx: index('idx_servers_status_last_checked').on(
       table.status,
       table.lastCheckedAt,

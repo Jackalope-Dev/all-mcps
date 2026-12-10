@@ -48,20 +48,26 @@ async function fetchJson<T>(
   return null;
 }
 
-/** ~100 entries per page; a day's updates run ~1.3k, so this is generous headroom. */
-const REGISTRY_MAX_PAGES = 60;
-
 /**
- * Official registry entries updated since `since`, latest versions only.
- * `updated_since` makes this incremental: a run reads only what changed
- * (version bumps included — dedupe drops the ones already listed).
+ * A few pages of official registry entries updated since `since`, latest
+ * versions only, starting at the registry's own page cursor (null = first
+ * page). The registry pages by name, not date, so the caller keeps the cursor
+ * between runs (lib/ingest/registrySweep.ts) instead of reading the whole
+ * window at once. `failed` = a page could not be read; the caller must not
+ * move past it.
  */
-export async function fetchRegistrySince(
+export async function fetchRegistryPages(
   since: Date,
-): Promise<IngestCandidate[]> {
-  const out: IngestCandidate[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < REGISTRY_MAX_PAGES; page++) {
+  startPage: string | null,
+  maxPages: number,
+): Promise<{
+  candidates: IngestCandidate[];
+  nextPage: string | null;
+  failed: boolean;
+}> {
+  const candidates: IngestCandidate[] = [];
+  let cursor = startPage;
+  for (let page = 0; page < maxPages; page++) {
     const url = new URL(`${REGISTRY_BASE}/v0.1/servers`);
     url.searchParams.set('limit', '100');
     url.searchParams.set('version', 'latest');
@@ -71,15 +77,15 @@ export async function fetchRegistrySince(
       servers?: RegistryEntry[];
       metadata?: { nextCursor?: string };
     }>(url.toString());
-    if (!body) break;
+    if (!body) return { candidates, nextPage: cursor, failed: true };
     for (const entry of body.servers ?? []) {
       const c = registryEntryToCandidate(entry);
-      if (c) out.push(c);
+      if (c) candidates.push(c);
     }
-    cursor = body.metadata?.nextCursor;
+    cursor = body.metadata?.nextCursor || null;
     if (!cursor) break;
   }
-  return out;
+  return { candidates, nextPage: cursor, failed: false };
 }
 
 /** Every server listed in the community awesome-list READMEs. */

@@ -36,9 +36,11 @@ export type BlogPost = {
   faq: BlogFaq[];
   /**
    * First image LopeBase rendered for the post (it is also placed in the body),
-   * used for structured data and social previews only.
+   * used for structured data and social previews. `kind` is LopeBase's
+   * `image_kind`: "artwork" covers also show as the post's hero, while a
+   * "title_card" only repeats the title, so it stays off the page.
    */
-  image?: { url: string; alt: string };
+  image?: { url: string; alt: string; kind?: 'artwork' | 'title_card' };
   readingTime: number;
   content: string;
 };
@@ -174,6 +176,10 @@ export function toBlogPost({ file, data, content }: RawPostFile): BlogPost {
           image: {
             url: imageUrl,
             alt: typeof data.image_alt === 'string' ? data.image_alt : '',
+            ...(data.image_kind === 'artwork' ||
+            data.image_kind === 'title_card'
+              ? { kind: data.image_kind }
+              : {}),
           },
         }
       : {}),

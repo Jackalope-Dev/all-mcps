@@ -39,6 +39,7 @@ import {
   LogoValidationError,
   processLogoUpload,
 } from '../../../../lib/logoImage';
+import { readBytesCapped } from '../../../../lib/readCapped';
 import { upsertSignals } from '../../../../lib/signalStore';
 import { isPayingListing } from '../../../../lib/staleness';
 
@@ -139,42 +140,6 @@ async function safeR2Put(
 /** processLogoUpload rejects anything bigger, so never buffer more than this. */
 const MAX_LOGO_DOWNLOAD_BYTES = 5 * 1024 * 1024;
 
-/**
- * Reads a response body, giving up once it passes `maxBytes`. README "logo"
- * candidates are often multi-MB GIFs or videos; buffering them whole with
- * arrayBuffer() pushed the jobs Worker over its memory limit.
- */
-async function readCappedBody(
-  res: Response,
-  maxBytes: number,
-): Promise<ArrayBuffer | null> {
-  const declared = Number(res.headers.get('content-length'));
-  if (declared > maxBytes || !res.body) {
-    await res.body?.cancel();
-    return null;
-  }
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out.buffer;
-}
-
 async function tryUploadLogo(
   url: string,
   serverId: string,
@@ -187,13 +152,13 @@ async function tryUploadLogo(
       signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) return null;
-    const buf = await readCappedBody(res, MAX_LOGO_DOWNLOAD_BYTES);
+    const buf = await readBytesCapped(res, MAX_LOGO_DOWNLOAD_BYTES);
     if (!buf) return null;
 
     // Reject generic default Google favicons / ultra-tiny placeholder images (< 1000 bytes)
     if (buf.byteLength < 1000) return null;
 
-    return await processLogoUpload(buf);
+    return await processLogoUpload(buf.buffer as ArrayBuffer);
   } catch (e) {
     if (!(e instanceof LogoValidationError)) {
       console.error(

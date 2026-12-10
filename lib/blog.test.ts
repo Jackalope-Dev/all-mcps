@@ -128,3 +128,17 @@ describe('stripFaqSection', () => {
     );
   });
 });
+
+describe('toBlogPost cover kind', () => {
+  const withKind = (kind: string) =>
+    parse(
+      LOPEBASE_FILE.replace('image_alt:', `image_kind: "${kind}"\nimage_alt:`),
+    );
+
+  it('reads image_kind so only artwork covers become the hero', () => {
+    expect(withKind('artwork').image?.kind).toBe('artwork');
+    expect(withKind('title_card').image?.kind).toBe('title_card');
+    expect(withKind('something-new').image?.kind).toBeUndefined();
+    expect(parse(LOPEBASE_FILE).image?.kind).toBeUndefined();
+  });
+});

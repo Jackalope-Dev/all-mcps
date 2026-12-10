@@ -7,6 +7,8 @@ export type ListingEditFields = {
   category: string;
   url: string;
   websiteUrl: string;
+  /** The hosted MCP endpoint; '' clears it. */
+  remoteEndpointUrl: string;
   /** '' clears it. */
   pricingModel: PricingModel | '';
   pricingNotes: string;

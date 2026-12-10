@@ -232,12 +232,16 @@ export async function buildLlmsTxt(
   content += `- Blog RSS: https://allmcps.com/blog/rss.xml\n`;
   content += `- All Guides: https://allmcps.com/guides\n`;
   content += `- Browse Categories: https://allmcps.com/categories\n`;
+  content += `- Official MCP Servers (published by the vendor, evidence checked by hand): https://allmcps.com/official\n`;
+  content += `- Remote MCP Servers (hosted endpoints, connect by URL, no local install): https://allmcps.com/remote-mcp-servers\n`;
+  content += `- New MCP Servers (latest listings that passed the quality bar): https://allmcps.com/new\n`;
   content += `- MCP Setup Guide (HowTo): https://allmcps.com/guide\n`;
   content += `- What is MCP: https://allmcps.com/what-is-mcp\n`;
   content += `- How to Find MCP Servers (official registry and directories compared, how to choose a server): https://allmcps.com/find-mcp-servers\n`;
   content += `- Smithery Alternatives (what stopped working on Oct 31, 2026, and directories compared): https://allmcps.com/smithery-alternatives\n`;
   content += `- Glama Alternatives (directories compared, where Glama is the better choice): https://allmcps.com/glama-alternatives\n`;
   content += `- PulseMCP Alternatives (directories with copy-paste install configs): https://allmcps.com/pulsemcp-alternatives\n`;
+  content += `- mcpservers.org Alternatives (Awesome MCP Servers and other directories compared): https://allmcps.com/mcpservers-alternatives\n`;
   for (const c of TESTED_CLIENTS) {
     content += `- Sandbox-Tested MCP Servers for ${c.name} (passed an install, start and tools/list test, with ${c.snippetLabel}s): https://allmcps.com${testedClientPath(c.slug)}\n`;
   }

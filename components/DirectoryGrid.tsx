@@ -491,6 +491,13 @@ function BrowseView({
             ? `Model Context Protocol servers in the ${categoryLabel} category.`
             : 'Search the catalog, narrow by client, language and transport, and install in one step. Free to browse, no account needed. Listing a server is free too.'}
         </p>
+        {categoryLabel ? null : (
+          <p className="dir-browse-shortcuts">
+            Shortcuts: <Link href="/official">official servers</Link>,{' '}
+            <Link href="/remote-mcp-servers">remote servers</Link> and{' '}
+            <Link href="/new">new servers</Link>.
+          </p>
+        )}
       </header>
 
       {/* The form only supplies Enter-to-submit; display: contents leaves the

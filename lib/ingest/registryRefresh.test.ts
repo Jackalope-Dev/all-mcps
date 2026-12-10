@@ -213,14 +213,18 @@ describe('refreshRegistryInstalls', () => {
         const { stmt, params } = prepared(q);
         return stmt.all(...params);
       },
-      run: (q: SQL) => q,
-      batch: async (qs: SQL[]) => {
-        sqlite.exec('BEGIN');
-        for (const q of qs) {
-          const { stmt, params } = prepared(q);
-          stmt.run(...params);
-        }
-        sqlite.exec('COMMIT');
+      // The D1 binding: writes go straight to it as one batch.
+      $client: {
+        prepare: (text: string) => ({
+          bind: (...params: SQLInputValue[]) => ({ text, params }),
+        }),
+        batch: async (stmts: { text: string; params: SQLInputValue[] }[]) => {
+          sqlite.exec('BEGIN');
+          for (const { text, params } of stmts) {
+            sqlite.prepare(text).run(...params);
+          }
+          sqlite.exec('COMMIT');
+        },
       },
     };
     return {

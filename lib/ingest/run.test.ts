@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newListingInstallColumns } from './installColumns';
-import { listingNameFor, selectNewCandidates } from './run';
+import { listingNameFor, rankBySignal, selectNewCandidates } from './run';
 import type { IngestCandidate } from './sources';
 
 const c = (over: Partial<IngestCandidate>): IngestCandidate => ({
@@ -199,5 +199,33 @@ describe('newListingInstallColumns', () => {
     expect(cols && 'setupSteps' in cols ? cols.setupSteps : null).toBe(
       `[{"label":"Start the server","command":"npx -y @a/weather --root '<folder>'"}]`,
     );
+  });
+});
+
+describe('rankBySignal', () => {
+  const c = (name: string, extra: Partial<IngestCandidate> = {}) =>
+    ({
+      name,
+      url: `https://example.com/${name}`,
+      description: 'x',
+      source: 'official-registry',
+      ...extra,
+    }) as IngestCandidate;
+
+  it('puts usable listings first and keeps source order among equals', () => {
+    const ranked = rankBySignal([
+      c('bare-a'),
+      c('starred', { url: 'https://github.com/o/starred', githubStars: 500 }),
+      c('hosted', { remoteEndpointUrl: 'https://mcp.example.com/mcp' }),
+      c('bare-b'),
+      c('package', { installPackage: 'pkg' }),
+    ]).map((x) => x.name);
+    expect(ranked).toEqual([
+      'hosted',
+      'starred',
+      'package',
+      'bare-a',
+      'bare-b',
+    ]);
   });
 });
