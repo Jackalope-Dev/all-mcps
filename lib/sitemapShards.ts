@@ -68,6 +68,7 @@ export async function buildCoreSitemap(
     staticEntry('/smithery-alternatives', 'monthly', 0.85),
     staticEntry('/glama-alternatives', 'monthly', 0.85),
     staticEntry('/pulsemcp-alternatives', 'monthly', 0.85),
+    staticEntry('/mcpservers-alternatives', 'monthly', 0.85),
     ...TESTED_CLIENTS.map((c) =>
       staticEntry(testedClientPath(c.slug), 'weekly', 0.8),
     ),

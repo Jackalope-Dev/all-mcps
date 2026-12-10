@@ -241,6 +241,7 @@ export async function buildLlmsTxt(
   content += `- Smithery Alternatives (what stopped working on Oct 31, 2026, and directories compared): https://allmcps.com/smithery-alternatives\n`;
   content += `- Glama Alternatives (directories compared, where Glama is the better choice): https://allmcps.com/glama-alternatives\n`;
   content += `- PulseMCP Alternatives (directories with copy-paste install configs): https://allmcps.com/pulsemcp-alternatives\n`;
+  content += `- mcpservers.org Alternatives (Awesome MCP Servers and other directories compared): https://allmcps.com/mcpservers-alternatives\n`;
   for (const c of TESTED_CLIENTS) {
     content += `- Sandbox-Tested MCP Servers for ${c.name} (passed an install, start and tools/list test, with ${c.snippetLabel}s): https://allmcps.com${testedClientPath(c.slug)}\n`;
   }

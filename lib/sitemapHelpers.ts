@@ -111,6 +111,7 @@ export const STATIC_PAGE_LASTMOD: Record<string, string> = {
   '/smithery-alternatives': '2026-12-01',
   '/glama-alternatives': '2026-12-01',
   '/pulsemcp-alternatives': '2026-12-01',
+  '/mcpservers-alternatives': '2026-12-10',
   '/official': '2026-12-10',
   '/remote-mcp-servers': '2026-12-10',
   '/new': '2026-12-10',
