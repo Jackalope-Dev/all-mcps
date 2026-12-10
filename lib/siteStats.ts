@@ -125,8 +125,8 @@ export type SiteStats = {
  * used to be ok / all runs, but a third of runs time out (the check fell
  * over, no signal about the server), and a server that starts and asks for
  * API keys installed fine. So: started out of the runs with a clear answer.
- * A cached stats copy from before the breakdown existed (site-stats/v3 is
- * kept up to 24h) has none; reading it as zeros showed "100% started", so
+ * A cached stats copy from before the breakdown existed (the shared
+ * copy is kept up to 24h) has none; reading it as zeros showed "100% started", so
  * callers show no share until `hasBreakdown`.
  */
 export function sandboxSummary(sv: SiteStats['stdioVerifyStats']) {
@@ -285,9 +285,11 @@ function getSnapshotFallback(): SiteStats {
  */
 let inflightSiteStats: Promise<SiteStats> | null = null;
 
-// v3: v2 copies carried the 114-listing snapshot's tier breakdown. Seed a new
-// key's R2 copy from a good one before deploying, or every colo loads cold.
-const SHARED_CACHE_KEY = 'site-stats/v3';
+// v4: v3 copies carried the snapshot's 0s for the listing signals and the
+// sandbox runs (Dec 2026). Seed a new key's R2 copy before deploying, or every
+// colo loads cold; seeded with an old timestamp, it serves at once and
+// refreshes in the background.
+const SHARED_CACHE_KEY = 'site-stats/v4';
 
 /**
  * Total age a cached copy is kept (served stale while it refreshes). Must
@@ -361,7 +363,9 @@ async function queryQualityTiers(
   let scored = 0;
   let afterRowid: number | null = null;
   for (;;) {
-    const rows = await withRetries(() => queryQualityTierPage(db, afterRowid));
+    const rows = await withRetries('tier page', () =>
+      queryQualityTierPage(db, afterRowid),
+    );
     if (rows.length === 0) break;
     const page = calcQualityTiers(
       rows.map((r) => ({ ...r, tools: new Array(Number(r.toolsCount) || 0) })),
@@ -376,19 +380,19 @@ async function queryQualityTiers(
   return scored > 0 ? totals : null;
 }
 
-/** Waits before each retry of a tier page. */
-const TIER_PAGE_RETRY_DELAYS_MS = [500, 2000];
+/** Waits before each retry of a stats query. */
+const RETRY_DELAYS_MS = [500, 2000];
 
 /**
- * Retries with backoff: in prod a page failed twice back to back, so an
+ * Retries with backoff: in prod a tier page failed twice back to back, so an
  * immediate retry alone doesn't ride out whatever D1 hit.
  */
-async function withRetries<T>(fn: () => Promise<T>): Promise<T> {
-  for (const delay of TIER_PAGE_RETRY_DELAYS_MS) {
+async function withRetries<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  for (const delay of RETRY_DELAYS_MS) {
     try {
       return await fn();
     } catch (err) {
-      console.warn('[getSiteStats] tier page failed, retrying:', d1Cause(err));
+      console.warn(`[getSiteStats] ${label} failed, retrying:`, d1Cause(err));
       await new Promise((r) => setTimeout(r, delay));
     }
   }
@@ -456,6 +460,9 @@ function queryQualityTierPage(
     .limit(QUALITY_TIER_PAGE_SIZE);
 }
 
+/** A one-row aggregate: D1 returns counts as numbers and sums as numbers or strings. */
+type AggregateRow = Record<string, number | string | null | undefined>;
+
 const EMPTY_STDIO_VERIFY_STATS: SiteStats['stdioVerifyStats'] = {
   totalTested: 0,
   okCount: 0,
@@ -513,35 +520,28 @@ async function querySiteStats(
 
   try {
     const cutoff = new Date(now - 30 * 24 * 60 * 60 * 1000);
+    const inWindow = gte(apiAccessLogs.createdAt, cutoff);
 
-    const [
-      countryRows,
-      callerClassRows,
-      serverStatsRows,
-      dailyRows,
-      endpointRows,
-      topCountryRows,
-      serverExtraRows,
-    ] = await Promise.all([
-      db
-        .select({
-          uniqueCountries: countDistinct(apiAccessLogs.ipCountry),
-        })
-        .from(apiAccessLogs)
-        .where(gte(apiAccessLogs.createdAt, cutoff))
-        .catch(() => []),
+    // One query at a time, each retried, each failure confined to its own
+    // fields (null here, then the last good copy's values below). D1 runs a
+    // database's queries one after another, so these used to sit in a single
+    // Promise.all that only queued them: the ones at the back, behind the
+    // 30-day access-log scans, failed on every refresh, and a blanket
+    // `.catch(() => [])` turned that into the bundled snapshot's numbers. In
+    // Dec 2026 /trust showed 0 live handshakes, 0 sandbox runs and 2 verified
+    // listings (D1 had 18,475, 16,273 and 482), and /advertise 0 API
+    // requests, cached for a day. The listing aggregates are cheap; they go
+    // first, the access-log scans after them.
+    const run = <T>(
+      label: string,
+      query: () => Promise<T>,
+    ): Promise<T | null> =>
+      withRetries(label, query).catch((err: unknown) => {
+        console.error(`[getSiteStats] ${label} failed:`, d1Cause(err));
+        return null;
+      });
 
-      db
-        .select({
-          callerClass: apiAccessLogs.callerClass,
-          hits: count(),
-        })
-        .from(apiAccessLogs)
-        .where(gte(apiAccessLogs.createdAt, cutoff))
-        .groupBy(apiAccessLogs.callerClass)
-        .orderBy(sql`count() desc`)
-        .catch(() => []),
-
+    const serverStatsRows = await run<AggregateRow[]>('catalog totals', () =>
       db
         .select({
           totalServers: count(),
@@ -552,10 +552,58 @@ async function querySiteStats(
           totalTools: sql<number>`sum(case when ${servers.tools} is not null then json_array_length(${servers.tools}) else 0 end)`,
         })
         .from(servers)
-        .where(servable())
-        .catch(() => []),
+        .where(servable()),
+    );
+    // Without the core catalog aggregate (a D1 reset) the result would be
+    // mostly the bundled snapshot, and caching it would show its listing
+    // count on / and /trust for the 24h the shared copy lives. Keep the last
+    // good copy.
+    if (!serverStatsRows?.[0]) return null;
 
-      // Daily hits by caller class (aggregated into total vs AI in JS below) — powers the trend chart.
+    const serverExtraRows = await run<AggregateRow[]>('listing signals', () =>
+      db
+        .select({
+          introspected: sql<number>`sum(case when ${servers.toolsSource} = 'introspected' then 1 else 0 end)`,
+          readme: sql<number>`sum(case when ${servers.toolsSource} = 'readme' then 1 else 0 end)`,
+          reciprocalBadges: sql<number>`sum(case when ${servers.reciprocalBadgeOk} = 1 then 1 else 0 end)`,
+          // gte(), not a bare `${cutoff}`: Drizzle then encodes the Date through
+          // the column's timestamp mapping. D1 rejects a raw JS Date parameter.
+          recentCommits: sql<number>`sum(case when ${gte(servers.lastCommitAt, cutoff)} then 1 else 0 end)`,
+          // Matches the Verified badge (isVerifiedListing): a verified owner or
+          // vendor-official. Premium is paid and never counts as verified.
+          verified: sql<number>`sum(case when ${servers.ownerVerified} = 1 or ${servers.isOfficial} = 1 then 1 else 0 end)`,
+        })
+        .from(servers)
+        .where(servable()),
+    );
+
+    const stdioVerifyStats =
+      (await run('sandbox stats', () => queryStdioVerifyStats(db))) ??
+      stale?.stdioVerifyStats ??
+      EMPTY_STDIO_VERIFY_STATS;
+
+    const countryRows = await run<AggregateRow[]>('country count', () =>
+      db
+        .select({ uniqueCountries: countDistinct(apiAccessLogs.ipCountry) })
+        .from(apiAccessLogs)
+        .where(inWindow),
+    );
+
+    const callerClassRows = await run<
+      { callerClass: CallerClass; hits: number }[]
+    >('caller breakdown', () =>
+      db
+        .select({ callerClass: apiAccessLogs.callerClass, hits: count() })
+        .from(apiAccessLogs)
+        .where(inWindow)
+        .groupBy(apiAccessLogs.callerClass)
+        .orderBy(sql`count() desc`),
+    );
+
+    // Daily hits by caller class (aggregated into total vs AI in JS below) — powers the trend chart.
+    const dailyRows = await run<
+      { date: string; callerClass: CallerClass; hits: number }[]
+    >('daily trend', () =>
       db
         .select({
           date: sql<string>`date(${apiAccessLogs.createdAt}, 'unixepoch')`.as(
@@ -565,92 +613,56 @@ async function querySiteStats(
           hits: count(),
         })
         .from(apiAccessLogs)
-        .where(gte(apiAccessLogs.createdAt, cutoff))
+        .where(inWindow)
         .groupBy(
           sql`date(${apiAccessLogs.createdAt}, 'unixepoch')`,
           apiAccessLogs.callerClass,
-        )
-        // null, not []: an empty result would zero-fill to "no traffic for 30
-        // days" and get cached for a day. Fall back to the last good trend.
-        .catch((err: unknown) => {
-          console.error(
-            '[getSiteStats] daily trend query failed:',
-            d1Cause(err),
-          );
-          return null;
-        }),
+        ),
+    );
 
-      db
-        .select({
-          endpoint: apiAccessLogs.endpoint,
-          hits: count(),
-        })
-        .from(apiAccessLogs)
-        .where(gte(apiAccessLogs.createdAt, cutoff))
-        .groupBy(apiAccessLogs.endpoint)
-        .orderBy(sql`count() desc`)
-        .catch(() => []),
+    const endpointRows = await run<{ endpoint: Endpoint; hits: number }[]>(
+      'endpoint breakdown',
+      () =>
+        db
+          .select({ endpoint: apiAccessLogs.endpoint, hits: count() })
+          .from(apiAccessLogs)
+          .where(inWindow)
+          .groupBy(apiAccessLogs.endpoint)
+          .orderBy(sql`count() desc`),
+    );
 
+    const topCountryRows = await run<
+      { country: string | null; hits: number }[]
+    >('top countries', () =>
       db
-        .select({
-          country: apiAccessLogs.ipCountry,
-          hits: count(),
-        })
+        .select({ country: apiAccessLogs.ipCountry, hits: count() })
         .from(apiAccessLogs)
-        .where(
-          and(
-            gte(apiAccessLogs.createdAt, cutoff),
-            isNotNull(apiAccessLogs.ipCountry),
-          ),
-        )
+        .where(and(inWindow, isNotNull(apiAccessLogs.ipCountry)))
         .groupBy(apiAccessLogs.ipCountry)
         .orderBy(sql`count() desc`)
-        .limit(8)
-        .catch(() => []),
+        .limit(8),
+    );
 
-      db
-        .select({
-          introspected: sql<number>`sum(case when ${servers.toolsSource} = 'introspected' then 1 else 0 end)`,
-          readme: sql<number>`sum(case when ${servers.toolsSource} = 'readme' then 1 else 0 end)`,
-          reciprocalBadges: sql<number>`sum(case when ${servers.reciprocalBadgeOk} = 1 then 1 else 0 end)`,
-          // Uses gte() (not a bare `${cutoff}` interpolation) so Drizzle encodes the Date
-          // through the column's own timestamp mapping — binding a raw JS Date directly as
-          // a sql-template parameter fails at the D1 driver level and previously rejected
-          // this whole multi-column query, silently falling back to stale snapshot values
-          // for introspected/readme/reciprocalBadges/verified too, not just this field.
-          recentCommits: sql<number>`sum(case when ${gte(servers.lastCommitAt, cutoff)} then 1 else 0 end)`,
-          // Matches the Verified badge (isVerifiedListing): a verified owner or
-          // vendor-official. Premium is paid and never counts as verified.
-          verified: sql<number>`sum(case when ${servers.ownerVerified} = 1 or ${servers.isOfficial} = 1 then 1 else 0 end)`,
-        })
-        .from(servers)
-        .where(servable())
-        .catch(() => []),
-    ]);
-
-    // Run after the aggregates, not beside them: D1 runs one query at a time.
-    // The scan still fails now and then in prod (never through the binding
-    // locally); when it does, keep the last good breakdown rather than drop it.
+    // Last: the paged scan of every active listing is the longest step. When
+    // it fails, keep the last good breakdown rather than drop it.
     const qualityTierRows = await queryQualityTiers(db).catch((err) => {
       console.error('[getSiteStats] quality tier scan failed:', d1Cause(err));
       return stale?.qualityTierBreakdown ?? null;
     });
 
-    // Also on its own, after the rest. Inside the Promise.all above, a failed
-    // scan came back as [] and /trust showed "No runs yet" over thousands of
-    // runs, cached for a day (Dec 2026). Keep the last good numbers instead.
-    const stdioVerifyStats = await queryStdioVerifyStats(db).catch((err) => {
-      console.error('[getSiteStats] sandbox stats scan failed:', d1Cause(err));
-      return stale && stale.stdioVerifyStats.totalTested > 0
-        ? stale.stdioVerifyStats
-        : EMPTY_STDIO_VERIFY_STATS;
-    });
-
     const fallback = getSnapshotFallback();
-    const countries = Number(countryRows[0]?.uniqueCountries ?? 0);
+    // Where a query failed: the last good copy, else (cold start) the snapshot.
+    const prev = stale ?? fallback;
+    const countries = countryRows?.[0]
+      ? Number(countryRows[0].uniqueCountries ?? 0)
+      : prev.countryCount;
 
-    const callerRows =
-      (callerClassRows as { callerClass: CallerClass; hits: number }[]) || [];
+    const callerRows: { callerClass: CallerClass; hits: number }[] =
+      callerClassRows ??
+      prev.callerBreakdown30d.map((b) => ({
+        callerClass: b.class,
+        hits: b.hits,
+      }));
 
     // "AI Reads" — only the named AI assistants/crawlers, ordered by hits desc (SQL already sorted this).
     const aiRows = callerRows.filter(
@@ -689,13 +701,7 @@ async function querySiteStats(
         .slice(0, 10);
       dayMap.set(key, { total: 0, ai: 0 });
     }
-    for (const r of (dailyRows as
-      | {
-          date: string;
-          callerClass: CallerClass;
-          hits: number;
-        }[]
-      | null) ?? []) {
+    for (const r of dailyRows ?? []) {
       const bucket = dayMap.get(r.date);
       if (!bucket) continue; // outside the zero-filled window (cutoff boundary)
       const rowHits = Number(r.hits || 0);
@@ -712,28 +718,24 @@ async function querySiteStats(
             ai: v.ai,
           }));
 
-    const endpointBreakdown: EndpointBreakdown[] = (
-      (endpointRows as { endpoint: Endpoint; hits: number }[]) || []
-    ).map((r) => ({
-      endpoint: r.endpoint,
-      label: ENDPOINT_LABELS[r.endpoint] || r.endpoint,
-      hits: Number(r.hits || 0),
-    }));
+    const endpointBreakdown: EndpointBreakdown[] =
+      endpointRows === null
+        ? prev.endpointBreakdown30d
+        : endpointRows.map((r) => ({
+            endpoint: r.endpoint,
+            label: ENDPOINT_LABELS[r.endpoint] || r.endpoint,
+            hits: Number(r.hits || 0),
+          }));
 
-    const topCountries: CountryBreakdown[] = (
-      (topCountryRows as { country: string | null; hits: number }[]) || []
-    )
-      .filter((r) => r.country)
-      .map((r) => ({
-        country: r.country as string,
-        hits: Number(r.hits || 0),
-      }));
-
-    // Each query above swallows its own error. When the core catalog
-    // aggregate failed (a D1 reset), the result is mostly the 114-listing
-    // bundled snapshot, and caching it would show "114 servers" on / and
-    // /trust for the 24h the shared copy lives. Keep the last good copy.
-    if (!serverStatsRows[0]) return null;
+    const topCountries: CountryBreakdown[] =
+      topCountryRows === null
+        ? prev.topCountries30d
+        : topCountryRows
+            .filter((r) => r.country)
+            .map((r) => ({
+              country: r.country as string,
+              hits: Number(r.hits || 0),
+            }));
 
     const dbTotal = Number(
       serverStatsRows[0]?.totalServers ?? fallback.totalServers,
@@ -752,12 +754,12 @@ async function querySiteStats(
     );
     const dbTools = Number(serverStatsRows[0]?.totalTools ?? 0);
 
+    const extra = serverExtraRows?.[0];
     const introspectedCount = Number(
-      serverExtraRows[0]?.introspected ??
-        fallback.toolsSourceBreakdown.introspected,
+      extra?.introspected ?? prev.toolsSourceBreakdown.introspected,
     );
     const readmeCount = Number(
-      serverExtraRows[0]?.readme ?? fallback.toolsSourceBreakdown.readme,
+      extra?.readme ?? prev.toolsSourceBreakdown.readme,
     );
     const unparsedCount = Math.max(
       0,
@@ -765,14 +767,12 @@ async function querySiteStats(
     );
 
     const dbReciprocalBadges = Number(
-      serverExtraRows[0]?.reciprocalBadges ?? fallback.reciprocalBadgeCount,
+      extra?.reciprocalBadges ?? prev.reciprocalBadgeCount,
     );
     const dbRecentCommits = Number(
-      serverExtraRows[0]?.recentCommits ?? fallback.recentCommitCount30d,
+      extra?.recentCommits ?? prev.recentCommitCount30d,
     );
-    const dbVerified = Number(
-      serverExtraRows[0]?.verified ?? fallback.verifiedCount,
-    );
+    const dbVerified = Number(extra?.verified ?? prev.verifiedCount);
 
     const result: SiteStats = {
       // Replaced by getCatalogCount on read (getSiteStats); kept so a copy
