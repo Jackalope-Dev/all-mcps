@@ -25,7 +25,9 @@ import {
 } from './serverEnums';
 import {
   MAX_LISTINGS_PER_HOUR,
+  MAX_PENDING_PER_SUBMITTER,
   overHourlyListingCap,
+  overPendingSubmissionCap,
   screenStatus,
   screenSubmitter,
 } from './submitterBlocks';
@@ -349,6 +351,16 @@ export async function prepareListingIntake(
       status: 429,
       body: {
         error: `This connection has submitted ${MAX_LISTINGS_PER_HOUR} listings in the last hour. Try again later.`,
+      },
+    };
+  }
+
+  if (await overPendingSubmissionCap(db, email)) {
+    return {
+      ok: false,
+      status: 429,
+      body: {
+        error: `You already have ${MAX_PENDING_PER_SUBMITTER} listings waiting for review. Please wait until those are reviewed before submitting more.`,
       },
     };
   }

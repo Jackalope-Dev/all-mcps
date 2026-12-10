@@ -69,6 +69,9 @@ export function DirectoryComparisonTable({
               >
                 {COMPETITORS[key].name}
               </a>
+              {COMPETITORS[key].checked
+                ? `, checked ${COMPETITORS[key].checked}`
+                : ''}
             </span>
           ))}
           ). AllMCPs figures are live; the method is on{' '}

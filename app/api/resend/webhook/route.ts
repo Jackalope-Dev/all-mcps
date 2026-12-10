@@ -2,7 +2,11 @@ import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { drizzle } from 'drizzle-orm/d1';
 import { NextResponse } from 'next/server';
 import { getEmailEnv } from '@/lib/notify';
-import { addressesToBlock, verifyResendSignature } from '@/lib/resendWebhook';
+import {
+  addressesToBlock,
+  mailDomain,
+  verifyResendSignature,
+} from '@/lib/resendWebhook';
 import { blockUndeliverableAddresses } from '@/lib/submitterBlocks';
 
 export const dynamic = 'force-dynamic';
@@ -43,11 +47,11 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
-  const found = addressesToBlock(event);
+  const { adminEmail, fromEmail } = await getEmailEnv();
+  const found = addressesToBlock(event, mailDomain(fromEmail));
   if (!found) return NextResponse.json({ received: true, blocked: 0 });
 
   // Never lock the admin out of sign-in over one bad delivery.
-  const { adminEmail } = await getEmailEnv();
   const admin = adminEmail.trim().toLowerCase();
   const emails = found.emails.filter((e) => e !== admin);
 

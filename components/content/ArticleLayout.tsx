@@ -31,6 +31,8 @@ interface ArticleLayoutProps {
   /** Extra items in the meta row (tags, badges). */
   meta?: React.ReactNode;
   toc?: TocItem[];
+  /** Full-width figure between the header and the body (a post's cover art). */
+  hero?: React.ReactNode;
   children: React.ReactNode;
   /** Rendered after the prose, before pagination (FAQ, related, ads). */
   footer?: React.ReactNode;
@@ -58,6 +60,7 @@ export function ArticleLayout({
   readingMinutes,
   meta,
   toc,
+  hero,
   children,
   footer,
   prose = true,
@@ -122,6 +125,8 @@ export function ArticleLayout({
                 {meta}
               </div>
             </header>
+
+            {hero ? <div className="content-hero">{hero}</div> : null}
 
             {hasToc && toc ? (
               <div className="content-toc-inline">

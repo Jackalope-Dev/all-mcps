@@ -421,6 +421,27 @@
       "when": 1796164399892,
       "tag": "0078_install_source",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "6",
+      "when": 1796773200144,
+      "tag": "0079_admin_queue_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1796775339973,
+      "tag": "0080_servable_cover_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1796777158403,
+      "tag": "0081_identity_cover_index",
+      "breakpoints": true
     }
   ]
 }

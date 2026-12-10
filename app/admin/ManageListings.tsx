@@ -75,6 +75,7 @@ type Listing = {
   name: string;
   url: string;
   websiteUrl?: string | null;
+  remoteEndpointUrl?: string | null;
   submitterEmail?: string | null;
   description: string;
   category: string;
@@ -221,6 +222,7 @@ export default function ManageListings({
     category: '',
     url: '',
     websiteUrl: '',
+    remoteEndpointUrl: '',
     pricingModel: '',
     pricingNotes: '',
   });
@@ -447,6 +449,7 @@ export default function ManageListings({
       category: listing.category,
       url: listing.url,
       websiteUrl: listing.websiteUrl || '',
+      remoteEndpointUrl: listing.remoteEndpointUrl || '',
       pricingModel: (PRICING_MODELS as readonly string[]).includes(
         listing.pricingModel ?? '',
       )
@@ -989,6 +992,20 @@ export default function ManageListings({
                             }))
                           }
                           placeholder="Website URL"
+                        />
+                      </label>
+                      <label className="adm-field">
+                        <span>Hosted MCP endpoint</span>
+                        <input
+                          className="form-input"
+                          value={editForm.remoteEndpointUrl}
+                          onChange={(e) =>
+                            setEditForm((f) => ({
+                              ...f,
+                              remoteEndpointUrl: e.target.value,
+                            }))
+                          }
+                          placeholder="https://example.com/mcp"
                         />
                       </label>
                     </div>

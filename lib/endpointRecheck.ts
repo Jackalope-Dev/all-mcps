@@ -7,7 +7,7 @@ import {
   type EndpointProbeOutcome,
   nextBackoffState,
 } from './endpointBackoff';
-import { callMcpEndpoint } from './mcpIntrospect';
+import { callMcpEndpoint, type McpTool } from './mcpIntrospect';
 import { upsertSignals } from './signalStore';
 import { isSafeSubmissionUrl } from './urlSafety';
 
@@ -17,7 +17,24 @@ type EndpointRow = {
   remoteEndpointUrl: string | null;
   installKind: string | null;
   installPackage: string | null;
+  /** The stored tools JSON, to tell whether the handshake changed it. */
+  tools?: string | null;
 };
+
+/** servers.tools JSON for a handshake that listed tools, else null. */
+export function liveToolsJson(outcome: {
+  ok: boolean;
+  tools?: McpTool[];
+}): string | null {
+  if (!outcome.ok || !outcome.tools?.length) return null;
+  return JSON.stringify(
+    outcome.tools.map((t) => ({
+      name: t.name,
+      description: t.description,
+      parameters: t.inputSchema,
+    })),
+  );
+}
 
 /** The hosted endpoint the health cron handshakes for this listing, if any. */
 function listingEndpoint(row: EndpointRow): string | null {
@@ -49,19 +66,38 @@ export async function recheckEndpointNow(
       await upsertSignals(db, row.id, CLEARED_BACKOFF);
       return { endpoint: null, healthy: null, note: 'No hosted endpoint.' };
     }
-    const outcome: EndpointProbeOutcome = await callMcpEndpoint(endpoint, {
-      method: 'tools/list',
-    }).catch(() => ({ ok: false, error: 'Connection failed.' }));
+    const outcome: EndpointProbeOutcome & { tools?: McpTool[] } =
+      await callMcpEndpoint(endpoint, {
+        method: 'tools/list',
+      }).catch(() => ({ ok: false, error: 'Connection failed.' }));
     const state = nextBackoffState(null, endpoint, outcome, now);
+    const toolsJson = liveToolsJson(outcome);
     await db
       .update(servers)
       .set({
         remoteEndpointHealthy: outcome.ok,
         remoteEndpointCheckedAt: now,
         ...(outcome.ok ? { remoteEndpointHealthyAt: now } : {}),
+        // The tools the endpoint lists now, as the health cron would store
+        // them, so an owner's "my tools changed" is fixed by one click.
+        ...(toolsJson
+          ? {
+              tools: toolsJson,
+              toolsSource: 'introspected',
+              toolsCheckedAt: now,
+              toolsError: null,
+            }
+          : {}),
       })
       .where(eq(servers.id, row.id));
-    await upsertSignals(db, row.id, state);
+    await upsertSignals(db, row.id, {
+      ...state,
+      // New tool text is new source material for the writeup (the ai-content
+      // cron refreshes rows changed since their enrichment).
+      ...(toolsJson && toolsJson !== row.tools
+        ? { contentChangedAt: now }
+        : {}),
+    });
     return {
       endpoint,
       healthy: outcome.ok,

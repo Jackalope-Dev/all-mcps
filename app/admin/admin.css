@@ -2358,3 +2358,16 @@
   margin: 0;
   padding: 0;
 }
+
+/* Shown when D1 refused the admin load, so empty cards never read as real zeros. */
+.adm-load-error {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--hue-red) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--hue-red) 12%, transparent);
+  font-size: 14px;
+}
+.adm-load-error a {
+  text-decoration: underline;
+}

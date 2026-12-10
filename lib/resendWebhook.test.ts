@@ -99,4 +99,31 @@ describe('addressesToBlock', () => {
     ).toBeNull();
     expect(addressesToBlock({ type: 'email.complained', data: {} })).toBeNull();
   });
+
+  it("ignores another product's mail on the shared Resend account", () => {
+    const bounce = (from?: string) => ({
+      type: 'email.bounced',
+      data: { from, to: ['dev@elsewhere.dev'], bounce: { type: 'Permanent' } },
+    });
+    const kept = ['dev@elsewhere.dev'];
+    expect(
+      addressesToBlock(
+        bounce('Moxie Docs <noreply@moxiedocs.com>'),
+        'allmcps.com',
+      ),
+    ).toBeNull();
+    expect(
+      addressesToBlock(bounce('AllMCPs <hello@allmcps.com>'), 'allmcps.com')
+        ?.emails,
+    ).toEqual(kept);
+    expect(
+      addressesToBlock(bounce('noreply@mail.allmcps.com'), 'allmcps.com')
+        ?.emails,
+    ).toEqual(kept);
+    // No sender on the event, or no known own domain: handled as before.
+    expect(addressesToBlock(bounce(undefined), 'allmcps.com')?.emails).toEqual(
+      kept,
+    );
+    expect(addressesToBlock(bounce('x@moxiedocs.com'))?.emails).toEqual(kept);
+  });
 });

@@ -11,7 +11,7 @@ import { isSafeSubmissionUrl, safeFetch } from './urlSafety';
  * body (application/json) or an SSE stream (text/event-stream).
  */
 
-type McpTool = {
+export type McpTool = {
   name: string;
   description?: string;
   inputSchema?: unknown;

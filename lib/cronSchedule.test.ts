@@ -140,27 +140,30 @@ describe('catalog sourcing jobs', () => {
   const ingest = (iso: string) =>
     due(iso).filter((p) => p.startsWith('/api/cron/ingest'));
 
-  it('ingests the registry every 4h at :30 and catches up once a day', () => {
-    expect(ingest('2026-10-14T01:30:00Z')).toEqual([
-      '/api/cron/ingest?source=registry&hours=6',
-    ]);
-    expect(ingest('2026-10-14T07:30:00Z')).toEqual([
-      '/api/cron/ingest?source=registry&hours=30',
-    ]);
+  it('ingests the registry on every fast tick', () => {
+    for (const iso of [
+      '2026-10-14T01:00:00Z',
+      '2026-10-14T01:15:00Z',
+      '2026-10-14T07:45:00Z',
+    ]) {
+      expect(ingest(iso)).toEqual(['/api/cron/ingest?source=registry&hours=1']);
+    }
   });
 
   it('runs each other source once a day, never on the :00 tick', () => {
-    expect(ingest('2026-10-14T02:30:00Z')).toEqual([
+    const others = (iso: string) =>
+      ingest(iso).filter((p) => !p.includes('source=registry'));
+    expect(others('2026-10-14T02:30:00Z')).toEqual([
       '/api/cron/ingest?source=awesome',
     ]);
-    expect(ingest('2026-10-14T03:30:00Z')).toEqual([
+    expect(others('2026-10-14T03:30:00Z')).toEqual([
       '/api/cron/ingest?source=npm',
     ]);
-    expect(ingest('2026-10-14T04:30:00Z')).toEqual([
+    expect(others('2026-10-14T04:30:00Z')).toEqual([
       '/api/cron/ingest?source=github',
     ]);
-    expect(ingest('2026-10-14T02:00:00Z')).toEqual([]);
-    expect(ingest('2026-10-14T02:45:00Z')).toEqual([]);
+    expect(others('2026-10-14T02:00:00Z')).toEqual([]);
+    expect(others('2026-10-14T02:45:00Z')).toEqual([]);
   });
 
   it('sweeps near-duplicates on Sundays only', () => {
@@ -175,6 +178,7 @@ describe('catalog sourcing jobs', () => {
       '/api/cron/stale-sweep',
       '/api/cron/tag-classify',
       '/api/cron/endpoint-discovery',
+      '/api/cron/ingest?source=registry&hours=1',
     ]);
   });
 

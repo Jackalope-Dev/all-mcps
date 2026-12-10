@@ -98,6 +98,13 @@ export default async function BlogPostPage({
     text: entry.text,
   }));
   const contentWithAnchors = withHeadingAnchors(post.content);
+  // Artwork covers lead the post. A title card only repeats the headline, so
+  // it stays a social image; and when LopeBase already placed the cover in
+  // the body, the body copy is the one that shows.
+  const heroImage =
+    post.image?.kind === 'artwork' && !post.content.includes(post.image.url)
+      ? post.image
+      : undefined;
   const wordCount = post.content.trim().split(/\s+/).filter(Boolean).length;
 
   const jsonLd = {
@@ -200,6 +207,19 @@ export default async function BlogPostPage({
           ) : null
         }
         toc={tocItems}
+        hero={
+          heroImage ? (
+            // biome-ignore lint/performance/noImgElement: LopeBase-hosted cover, not on an optimized image host.
+            <img
+              src={heroImage.url}
+              alt={heroImage.alt}
+              width={1200}
+              height={630}
+              fetchPriority="high"
+              decoding="async"
+            />
+          ) : null
+        }
         footer={
           <>
             <SponsorAdUnit placement="blog_guide" />

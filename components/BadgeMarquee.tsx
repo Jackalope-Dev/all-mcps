@@ -1,12 +1,17 @@
-import type React from 'react';
-
 interface DirectoryBadge {
   id: string;
   name: string;
   href: string;
   imageUrl?: string;
-  svgIcon?: React.ReactNode;
+  /** Alt text for the logo when `name` does not read well as one. */
+  alt?: string;
   rel?: string;
+}
+
+/** Short alt text for a badge logo, e.g. "Featured on Fazier badge". */
+function badgeAlt(badge: DirectoryBadge): string {
+  if (badge.alt) return badge.alt;
+  return /badge$/i.test(badge.name) ? badge.name : `${badge.name} badge`;
 }
 
 /**
@@ -93,13 +98,6 @@ const BADGES: DirectoryBadge[] = [
     rel: 'noopener noreferrer',
   },
   {
-    id: 'dailypings',
-    name: 'Featured on DailyPings',
-    href: 'https://dailypings.com/p/allmcps',
-    imageUrl: 'https://dailypings.com/badge.svg',
-    rel: 'noopener noreferrer',
-  },
-  {
     id: 'fazier',
     name: 'Fazier badge',
     href: 'https://fazier.com/launches/allmcps.com',
@@ -152,6 +150,7 @@ const BADGES: DirectoryBadge[] = [
   {
     id: 'codetrendy',
     name: 'https://codetrendy.com',
+    alt: 'CodeTrendy badge',
     href: 'https://codetrendy.com/?utm_source=allmcps.com&utm_medium=badge',
     imageUrl: 'https://codetrendy.com/api/badge?style=classic',
     rel: 'nofollow noopener noreferrer',
@@ -229,8 +228,9 @@ export function BadgeMarquee() {
               {badge.imageUrl ? (
                 <img
                   src={badge.imageUrl}
-                  // The pill shows the name as text, so the logo is decorative.
-                  alt=""
+                  alt={badgeAlt(badge)}
+                  width={18}
+                  height={18}
                   className="badge-marquee-icon-thumb"
                   loading="lazy"
                   decoding="async"

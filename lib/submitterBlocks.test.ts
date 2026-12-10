@@ -9,7 +9,9 @@ import {
   hashSubmitterIp,
   isSubmitterBlocked,
   MAX_LISTINGS_PER_HOUR,
+  MAX_PENDING_PER_SUBMITTER,
   overHourlyListingCap,
+  overPendingSubmissionCap,
   requestIp,
   SUBMIT_RATE_ERROR,
   screenStatus,
@@ -243,5 +245,33 @@ describe('rate limits', () => {
     ins.run('one-more', 'iphash-burst', Math.floor(now / 1000) - 10);
     expect(await overHourlyListingCap(db, 'iphash-burst', now)).toBe(true);
     expect(await overHourlyListingCap(db, null, now)).toBe(false);
+  });
+
+  it('caps how many listings one email can have pending at once', async () => {
+    const { sqlite, db } = setup();
+    // bot@spam-farm.dev starts with 2 pending and 1 live (live never counts).
+    expect(await overPendingSubmissionCap(db, 'bot@spam-farm.dev')).toBe(false);
+    const ins = sqlite.prepare(
+      'INSERT INTO servers (id, name, url, description, category, status, submitter_email, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0)',
+    );
+    for (let i = 2; i < MAX_PENDING_PER_SUBMITTER; i++) {
+      ins.run(
+        `burst-${i}`,
+        'b',
+        'https://x.dev',
+        'd',
+        'Other',
+        'pending',
+        'Bot@Spam-Farm.dev',
+      );
+    }
+    // Matched case-insensitively, whatever case the submitter typed.
+    expect(await overPendingSubmissionCap(db, ' BOT@spam-farm.dev ')).toBe(
+      true,
+    );
+    expect(await overPendingSubmissionCap(db, 'dev@brainscanner.dev')).toBe(
+      false,
+    );
+    expect(await overPendingSubmissionCap(db, '')).toBe(false);
   });
 });

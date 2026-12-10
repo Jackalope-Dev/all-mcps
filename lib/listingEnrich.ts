@@ -21,6 +21,7 @@ import {
 } from './installConfig';
 import { type InstallSource, installSourceOfResolved } from './installSource';
 import { isPlaceholderHost, isPlaceholderUrl } from './placeholderUrl';
+import { readTextCapped } from './readCapped';
 import { parseGithubUrl } from './repoUrl';
 import { isSafeSubmissionUrl } from './urlSafety';
 
@@ -282,7 +283,7 @@ async function fetchRawGithubReadme(
           signal: AbortSignal.timeout(10000),
         },
       );
-      if (res.ok) return await res.text();
+      if (res.ok) return await readTextCapped(res, 512 * 1024);
     } catch {
       /* next */
     }
@@ -652,7 +653,7 @@ export async function extractWebsiteFaviconUrl(
     });
 
     if (res.ok) {
-      const html = (await res.text()).slice(0, 150_000);
+      const html = await readTextCapped(res, 150_000);
 
       // 1. Apple Touch Icon
       const appleMatch = html.match(
