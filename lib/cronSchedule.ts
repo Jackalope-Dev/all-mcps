@@ -38,15 +38,13 @@ function atHalfPast(hours: number[]) {
 }
 
 const CATALOG_SOURCING_JOBS: CronJob[] = [
+  // The official registry on every fast tick. It took ~2k new entries a day
+  // in Dec 2026, past what six 4-hourly runs of at most 40 could insert, so
+  // its cursor never caught up. Each run reads from the cursor (the last run
+  // that left nothing behind), so a quiet tick costs a page or two.
   {
-    path: '/api/cron/ingest?source=registry&hours=6',
+    path: '/api/cron/ingest?source=registry&hours=1',
     secretVar: 'CRON_SECRET',
-    shouldRun: atHalfPast([1, 5, 9, 13, 17, 21]),
-  },
-  {
-    path: '/api/cron/ingest?source=registry&hours=30',
-    secretVar: 'CRON_SECRET',
-    shouldRun: atHalfPast([7]),
   },
   {
     path: '/api/cron/ingest?source=awesome',
@@ -94,10 +92,9 @@ export const FAST_JOBS: CronJob[] = [
   { path: '/api/cron/tag-classify', secretVar: 'CRON_SECRET' },
   { path: '/api/cron/endpoint-discovery', secretVar: 'CRON_SECRET' },
   // Catalog ingest (app/api/cron/ingest): new servers from public sources,
-  // staged as pending. On the :30 fast ticks rather than the 4h list so its
-  // bounded few minutes never queue behind the slow 4h list.
-  // Registry every 4h with a 6h window (overlap absorbs a slow tick), plus a
-  // 30h catch-up once a day; the other sources daily, an hour apart.
+  // staged as pending. On the fast ticks rather than the 4h list so its
+  // bounded few minutes never queue behind the slow 4h list. The registry
+  // runs every tick; the other sources daily on the :30 tick, an hour apart.
   ...CATALOG_SOURCING_JOBS,
   // Rebuilds the stored /llms-full.txt, /data.json and /llms.txt in R2
   // (app/api/cron/exports); the routes only serve those copies. Hourly on

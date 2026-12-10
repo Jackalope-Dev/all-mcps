@@ -143,6 +143,22 @@ export const GUIDES: GuideEntry[] = [
     ],
   },
   {
+    href: '/mcpservers-alternatives',
+    title: 'mcpservers.org Alternatives',
+    shortTitle: 'mcpservers.org alternatives',
+    description:
+      'Other directories to use next to mcpservers.org (Awesome MCP Servers), what each does better, and what mcpservers.org itself does best.',
+    topic: 'basics',
+    level: 'Beginner',
+    readMinutes: 4,
+    icon: 'search',
+    highlights: [
+      'Fact-by-fact comparison with sources',
+      'Where mcpservers.org is the better choice',
+      'How submitting a server compares',
+    ],
+  },
+  {
     href: '/guide',
     title: 'LLM Agents Setup & Configuration Guide',
     shortTitle: 'LLM Agents Guide',

@@ -10,6 +10,12 @@ import { categorySlug, DIRECTORY_CATEGORIES } from './categories';
 import { MCP_CLIENTS } from './clients';
 import { comparePath, INDEXABLE_COMPARE_PAIRS } from './comparePairs';
 import {
+  CURATED_HUB_KEYS,
+  CURATED_HUB_PATHS,
+  getCuratedHubLists,
+  isCuratedHubIndexable,
+} from './curatedHubs';
+import {
   getHubCounts,
   isBestTopicIndexable,
   isCategoryHubIndexable,
@@ -62,6 +68,7 @@ export async function buildCoreSitemap(
     staticEntry('/smithery-alternatives', 'monthly', 0.85),
     staticEntry('/glama-alternatives', 'monthly', 0.85),
     staticEntry('/pulsemcp-alternatives', 'monthly', 0.85),
+    staticEntry('/mcpservers-alternatives', 'monthly', 0.85),
     ...TESTED_CLIENTS.map((c) =>
       staticEntry(testedClientPath(c.slug), 'weekly', 0.8),
     ),
@@ -114,6 +121,31 @@ export async function buildCoreSitemap(
 
   // Thin hubs are noindexed by their pages (lib/hubIndexability.ts); never submit them.
   const hubCounts = await getHubCounts();
+
+  // Curated hubs (/official, /remote-mcp-servers, /new): same rule as their
+  // robots meta. /new changes when a listing joins it; the others carry
+  // their ship date.
+  try {
+    const curated = await getCuratedHubLists();
+    for (const key of CURATED_HUB_KEYS) {
+      if (!isCuratedHubIndexable(key, curated)) continue;
+      const path = CURATED_HUB_PATHS[key];
+      const shipped = safeDateISO(STATIC_PAGE_LASTMOD[path]);
+      const newest =
+        key === 'new' && curated?.newestAddedAt
+          ? safeDateISO(curated.newestAddedAt)
+          : shipped;
+      entries.push({
+        url: `${BASE}${path}`,
+        // biome-ignore lint/complexity/useMathMinMax: ISO date strings, not numbers; Math.max would return NaN.
+        lastModified: newest > shipped ? newest : shipped,
+        changeFrequency: key === 'new' ? 'daily' : 'weekly',
+        priority: 0.85,
+      });
+    }
+  } catch (e) {
+    console.error('Failed to build curated hub sitemap entries', e);
+  }
 
   // Category hubs — lastmod from newest listing activity in that category
   for (const category of DIRECTORY_CATEGORIES) {

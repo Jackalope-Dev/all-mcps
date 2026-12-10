@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/d1';
 import { NextResponse } from 'next/server';
 import { getAuthorizedAdminEmail } from '@/lib/adminAuth';
 import { buildAcquisitionReport, loadConversions } from '@/lib/conversions';
+import { withD1Retry } from '@/lib/d1Retry';
 
 const ALLOWED_DAYS = new Set([7, 30, 90, 365]);
 
@@ -20,7 +21,11 @@ export async function GET(req: Request) {
     if (!env?.DB) throw new Error('Database binding not found');
     const db = drizzle(env.DB as any);
 
-    const rows = await loadConversions(db, days);
+    // D1 sheds reads at the cron ticks ("D1 DB is overloaded"), which left the
+    // Acquisition tab stuck on "could not be loaded" (Dec 2026).
+    const rows = await withD1Retry('admin acquisition', () =>
+      loadConversions(db, days),
+    );
     return NextResponse.json(buildAcquisitionReport(rows, days));
   } catch (error) {
     console.error('Admin acquisition error:', error);

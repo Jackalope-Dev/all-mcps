@@ -2,8 +2,8 @@ import { getCatalogCount } from './catalogCount';
 import { getSiteStats, sandboxSummary } from './siteStats';
 
 /**
- * Facts behind the /smithery-alternatives, /glama-alternatives and
- * /pulsemcp-alternatives pages. Competitor facts are what each site said
+ * Facts behind the /smithery-alternatives, /glama-alternatives,
+ * /pulsemcp-alternatives and /mcpservers-alternatives pages. Competitor facts are what each site said
  * about itself on FACTS_CHECKED_LABEL, with the page they came from, so every
  * cell can be checked. Re-check them (and bump the date) when you edit a page.
  * AllMCPs's own numbers are live (getDirectoryNumbers).
@@ -11,7 +11,10 @@ import { getSiteStats, sandboxSummary } from './siteStats';
 
 export const FACTS_CHECKED_LABEL = 'December 1, 2026';
 
-export type CompetitorKey = 'smithery' | 'glama' | 'pulsemcp';
+/** mcpservers.org was checked later than the first three. */
+export const MCPSERVERS_CHECKED_LABEL = 'December 10, 2026';
+
+export type CompetitorKey = 'smithery' | 'glama' | 'pulsemcp' | 'mcpservers';
 
 export type FactRow =
   | 'listings'
@@ -37,6 +40,8 @@ type Competitor = {
   url: string;
   /** Where the listing count and most cells come from. */
   source: string;
+  /** When its facts were checked, if not on FACTS_CHECKED_LABEL. */
+  checked?: string;
   facts: Record<FactRow, string>;
 };
 
@@ -84,6 +89,24 @@ export const COMPETITORS: Record<CompetitorKey, Competitor> = {
       testing: 'None shown on its listing pages',
       hosting: 'None',
       price: 'Free; no paid plans shown',
+    },
+  },
+  mcpservers: {
+    name: 'mcpservers.org',
+    url: 'https://mcpservers.org',
+    source: 'https://mcpservers.org',
+    checked: MCPSERVERS_CHECKED_LABEL,
+    facts: {
+      listings:
+        '26,000+ official and community servers (its homepage description)',
+      account: 'Not checked',
+      installs:
+        'A one-line install command on each server page, next to the README and related servers',
+      testing: 'None shown on the server pages we checked',
+      hosting:
+        'None in its navigation (Remote Servers, Topics, Agent Skills, WebMCP, Blog, Advertise, Submit)',
+      price:
+        'Free to submit, with review within 2 weeks; a $39 Premium Submit is reviewed within 24 hours. Sponsor placements are $399 a month (sidebar) and $2,500 a month (featured).',
     },
   },
 };

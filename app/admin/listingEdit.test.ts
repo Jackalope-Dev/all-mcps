@@ -11,6 +11,7 @@ const original: ListingEditFields = {
   category: 'Healthcare',
   url: 'https://github.com/brainscanner/mcp',
   websiteUrl: 'https://brainscanner.dev/',
+  remoteEndpointUrl: '',
   pricingModel: 'free',
   pricingNotes: '',
 };
@@ -43,5 +44,14 @@ describe('changedListingEditFields', () => {
         pricingModel: '',
       }),
     ).toEqual({ websiteUrl: '', pricingModel: '' });
+  });
+
+  it('sends a new hosted endpoint', () => {
+    expect(
+      changedListingEditFields(original, {
+        ...original,
+        remoteEndpointUrl: ' https://brainscanner.dev/mcp ',
+      }),
+    ).toEqual({ remoteEndpointUrl: 'https://brainscanner.dev/mcp' });
   });
 });

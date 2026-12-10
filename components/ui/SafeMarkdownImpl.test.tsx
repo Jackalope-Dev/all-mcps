@@ -106,3 +106,53 @@ describe('SafeMarkdown never points listing content at allmcps.com', () => {
     expect(out).toContain('/<!-- -->srv');
   });
 });
+
+describe('SafeMarkdown blog media', () => {
+  const blog = (content: string) =>
+    renderToStaticMarkup(<SafeMarkdown content={content} ownContent />);
+
+  it('embeds a YouTube link that is alone in its paragraph', () => {
+    for (const line of [
+      'https://www.youtube.com/watch?v=kFf37B8UsFE',
+      'https://youtu.be/kFf37B8UsFE',
+      '[MCP explained](https://www.youtube.com/watch?v=kFf37B8UsFE&t=30s)',
+    ]) {
+      const out = blog(`Before.\n\n${line}\n\nAfter.`);
+      expect(out).toContain('class="video-embed"');
+      expect(out).toContain('https://i.ytimg.com/vi/kFf37B8UsFE/hqdefault.jpg');
+      expect(out).toContain('loading="lazy"');
+      // Click-to-load: no player frame until the reader asks for it.
+      expect(out).not.toContain('<iframe');
+    }
+    expect(blog('[MCP explained](https://youtu.be/kFf37B8UsFE)')).toContain(
+      'aria-label="Play video: MCP explained"',
+    );
+  });
+
+  it('leaves YouTube links inside a sentence, and non-video links, alone', () => {
+    for (const text of [
+      'Watch [this talk](https://www.youtube.com/watch?v=kFf37B8UsFE) first.',
+      'https://www.youtube.com/@anthropic-ai',
+      'https://www.youtube.com/playlist?list=PL123',
+      'https://example.com/watch?v=kFf37B8UsFE',
+    ]) {
+      const out = blog(text);
+      expect(out).not.toContain('video-embed');
+      expect(out).toContain('<p>');
+    }
+  });
+
+  it('does not embed videos from listing READMEs', () => {
+    expect(html('https://youtu.be/kFf37B8UsFE')).not.toContain('video-embed');
+  });
+
+  it('lazy-loads post images with alt text and a size hint for LopeBase art', () => {
+    const out = blog(
+      '![Token flow diagram](https://app.lopebase.com/api/content/images/abc/inline-1.png)',
+    );
+    expect(out).toContain('alt="Token flow diagram"');
+    expect(out).toContain('loading="lazy"');
+    expect(out).toContain('width="1200"');
+    expect(out).toContain('height="630"');
+  });
+});

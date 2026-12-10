@@ -1,0 +1,1 @@
+CREATE INDEX `idx_servers_identity_cover` ON `servers` (`url`,`remote_endpoint_url`,`install_package`,`install_kind`,`install_command`,`status`,`website_url`,`name`,`description`,`id`);

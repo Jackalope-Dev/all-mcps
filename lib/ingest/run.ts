@@ -1,8 +1,9 @@
-import { eq, like, or } from 'drizzle-orm';
+import { and, eq, gt, lt, or } from 'drizzle-orm';
 import type { drizzle } from 'drizzle-orm/d1';
 import { servers } from '../../db/schema';
 import { DEFAULT_SUBMIT_CATEGORY, normalizeCategory } from '../categories';
 import { classifyCategory } from '../categoryClassifier';
+import { withD1Retry } from '../d1Retry';
 import { cleanListingDescription } from '../description';
 import { parseServerName } from '../displayName';
 import { isGenericListingName } from '../genericName';
@@ -100,6 +101,25 @@ async function loadExistingKeys(db: Db) {
 }
 
 /**
+ * New candidates, strongest first: a hosted endpoint someone can connect to,
+ * then a known repo with stars, then an installable package. A run inserts at
+ * most MAX_NEW, so when a burst outruns it (the registry took ~2k entries a
+ * day in Dec 2026) the ones a user can actually use land first and the rest
+ * wait for the next run. Stable, so equal candidates keep source order.
+ */
+export function rankBySignal(fresh: IngestCandidate[]): IngestCandidate[] {
+  const score = (c: IngestCandidate) =>
+    (c.remoteEndpointUrl ? 4 : 0) +
+    Math.min(Math.log10((c.githubStars ?? 0) + 1), 3) +
+    (parseGithubUrl(c.url) ? 1 : 0) +
+    (c.installPackage ? 1 : 0);
+  return fresh
+    .map((c, i) => ({ c, i, s: score(c) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map((x) => x.c);
+}
+
+/**
  * Exact-key dedupe against the catalog and within the batch, plus the quality
  * floor. Pure, so the "what is new" rule is tested without a database.
  */
@@ -141,7 +161,12 @@ export function selectNewCandidates(
   return { fresh, alreadyListed, belowFloor };
 }
 
-/** First free id for `name`: the slug, else slug-2, slug-3… */
+/**
+ * First free id for `name`: the slug, else slug-2, slug-3… Ids under
+ * `slug-` are a range (`-` sorts just before `.`), not `LIKE 'slug-%'`: D1
+ * rejects a LIKE pattern over 50 bytes ("pattern too complex"), and a long
+ * registry name failed the whole ingest run (Dec 2026).
+ */
 async function freeListingId(db: Db, name: string): Promise<string> {
   const base = buildListingSlug(name);
   const taken = new Set(
@@ -149,7 +174,12 @@ async function freeListingId(db: Db, name: string): Promise<string> {
       await db
         .select({ id: servers.id })
         .from(servers)
-        .where(or(eq(servers.id, base), like(servers.id, `${base}-%`)))
+        .where(
+          or(
+            eq(servers.id, base),
+            and(gt(servers.id, `${base}-`), lt(servers.id, `${base}.`)),
+          ),
+        )
     ).map((r) => r.id),
   );
   if (!taken.has(base)) return base;
@@ -272,11 +302,12 @@ export async function ingestCandidates(
   candidates: IngestCandidate[],
   opts: IngestOptions,
 ): Promise<IngestResult> {
-  const existing = await loadExistingKeys(db);
-  const { fresh, alreadyListed, belowFloor } = selectNewCandidates(
-    candidates,
-    existing,
+  const existing = await withD1Retry('ingest existing keys', () =>
+    loadExistingKeys(db),
   );
+  const selected = selectNewCandidates(candidates, existing);
+  const { alreadyListed, belowFloor } = selected;
+  const fresh = rankBySignal(selected.fresh);
   const result: IngestResult = {
     fetched: candidates.length,
     belowFloor,
@@ -308,7 +339,12 @@ export async function ingestCandidates(
         },
       );
     } catch (err) {
-      console.warn('[ingest] registry install refresh failed:', err);
+      const cause = (err as { cause?: unknown })?.cause;
+      console.warn(
+        '[ingest] registry install refresh failed:',
+        err instanceof Error ? err.message.slice(0, 300) : String(err),
+        cause instanceof Error ? `cause: ${cause.message}` : '',
+      );
       result.installRefreshFailed = true;
     }
   }

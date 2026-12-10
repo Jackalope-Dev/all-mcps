@@ -9,8 +9,13 @@ import {
   fetchAwesomeLists,
   fetchGithubTopicCandidates,
   fetchNpmCandidates,
-  fetchRegistrySince,
+  fetchRegistryPages,
 } from '../../../../lib/ingest/fetchSources';
+import {
+  nextSweepStep,
+  parseSweep,
+  type RegistrySweep,
+} from '../../../../lib/ingest/registrySweep';
 import { ingestCandidates } from '../../../../lib/ingest/run';
 import type { IngestCandidate } from '../../../../lib/ingest/sources';
 
@@ -22,10 +27,11 @@ import type { IngestCandidate } from '../../../../lib/ingest/sources';
  * run (scripts/ingest-sources.mjs, now a manual backup).
  *
  *   ?source=registry  official MCP Registry, entries updated in the last
- *                     `hours` (default 6; scheduled every 4h with overlap,
- *                     plus a 30h catch-up once a day), or since the last run
- *                     that finished with nothing deferred if that is older
- *                     (job_cursors), capped at 72h
+ *                     `hours` (default 6; scheduled every 15 min with
+ *                     hours=1), or since the last run that finished with
+ *                     nothing deferred if that is older (job_cursors),
+ *                     capped at 14 days. New entries go in strongest first
+ *                     (rankBySignal in lib/ingest/run.ts)
  *   ?source=awesome   the community awesome-list READMEs (daily)
  *   ?source=npm       npm keyword search, rotating page (daily)
  *   ?source=github    GitHub topic search, pushed in the last week (daily)
@@ -44,9 +50,19 @@ const MAX_NEW = 40;
 const MAX_INSTALL_REFRESH = 40;
 /** The scheduled tick waits on this run alongside health/enrich/stale-sweep. */
 const BUDGET_MS = 4 * 60 * 1000;
-const MAX_REGISTRY_HOURS = 72;
+/**
+ * How far back a registry read may start. The cursor only moves once a run
+ * gets through everything it fetched, so while a backlog drains the window
+ * grows; anything that slid past this floor would never be read. 72 h lost
+ * entries when the registry ran at ~2k a day (Dec 2026).
+ */
+const MAX_REGISTRY_HOURS = 14 * 24;
 /** job_cursors row: where the registry read last finished with nothing deferred. */
 const REGISTRY_CURSOR = 'ingest:registry';
+/** job_cursors row: the registry read in progress (lib/ingest/registrySweep.ts). */
+const REGISTRY_SWEEP = 'ingest:registry:sweep';
+/** Registry pages (~100 entries each) one run reads. */
+const REGISTRY_PAGES_PER_RUN = 10;
 
 const SOURCES = ['registry', 'awesome', 'npm', 'github'] as const;
 type Source = (typeof SOURCES)[number];
@@ -73,31 +89,49 @@ export async function POST(req: Request) {
     const now = new Date();
 
     let candidates: IngestCandidate[];
-    let registryCursorNext: Date | null = null;
+    let sweep: RegistrySweep | null = null;
+    let nextPage: string | null = null;
+    let fetchFailed = false;
     if (source === 'registry') {
-      const hours = Math.min(
-        Math.max(Number(params.get('hours')) || 6, 1),
-        MAX_REGISTRY_HOURS,
+      const readCursor = async (name: string) =>
+        (
+          await db
+            .select({ value: jobCursors.value })
+            .from(jobCursors)
+            .where(eq(jobCursors.name, name))
+            .limit(1)
+        )[0]?.value ?? null;
+      sweep = parseSweep(await readCursor(REGISTRY_SWEEP));
+      if (!sweep) {
+        // A new sweep reads from the last completed one when that is older
+        // than the requested window, so nothing between them is skipped.
+        const hours = Math.min(
+          Math.max(Number(params.get('hours')) || 6, 1),
+          MAX_REGISTRY_HOURS,
+        );
+        const windowStart = now.getTime() - hours * 3_600_000;
+        const floor = now.getTime() - MAX_REGISTRY_HOURS * 3_600_000;
+        const cursorMs = Date.parse((await readCursor(REGISTRY_CURSOR)) ?? '');
+        const since = Math.max(
+          floor,
+          Number.isFinite(cursorMs)
+            ? Math.min(cursorMs, windowStart)
+            : windowStart,
+        );
+        sweep = {
+          since: new Date(since).toISOString(),
+          page: null,
+          startedAt: now.toISOString(),
+        };
+      }
+      const read = await fetchRegistryPages(
+        new Date(sweep.since),
+        sweep.page,
+        REGISTRY_PAGES_PER_RUN,
       );
-      // Read from the last fully processed point when it is older than the
-      // requested window, so entries deferred by the per-run cap are picked
-      // up next time instead of falling out of a sliding window.
-      const [cursor] = await db
-        .select({ value: jobCursors.value })
-        .from(jobCursors)
-        .where(eq(jobCursors.name, REGISTRY_CURSOR))
-        .limit(1);
-      const windowStart = now.getTime() - hours * 3_600_000;
-      const floor = now.getTime() - MAX_REGISTRY_HOURS * 3_600_000;
-      const cursorMs = cursor ? Date.parse(cursor.value) : Number.NaN;
-      const since = Math.max(
-        floor,
-        Number.isFinite(cursorMs)
-          ? Math.min(cursorMs, windowStart)
-          : windowStart,
-      );
-      candidates = await fetchRegistrySince(new Date(since));
-      registryCursorNext = now;
+      candidates = read.candidates;
+      nextPage = read.nextPage;
+      fetchFailed = read.failed;
     } else if (source === 'awesome') {
       candidates = await fetchAwesomeLists();
     } else if (source === 'npm') {
@@ -113,29 +147,54 @@ export async function POST(req: Request) {
       githubToken,
       maxInstallRefresh: MAX_INSTALL_REFRESH,
     });
-    // Advance only when this run got through everything it fetched.
-    if (
-      registryCursorNext &&
-      result.deferred === 0 &&
-      (result.installRefresh?.deferred ?? 0) === 0 &&
-      !result.installRefreshFailed
-    ) {
-      await db
-        .insert(jobCursors)
-        .values({
-          name: REGISTRY_CURSOR,
-          value: registryCursorNext.toISOString(),
-          updatedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: jobCursors.name,
-          set: { value: registryCursorNext.toISOString(), updatedAt: now },
-        });
+    let sweepStatus: string | undefined;
+    if (sweep) {
+      const step = nextSweepStep(sweep, {
+        nextPage,
+        clean:
+          !fetchFailed &&
+          result.deferred === 0 &&
+          (result.installRefresh?.deferred ?? 0) === 0 &&
+          !result.installRefreshFailed,
+      });
+      const save = (name: string, value: string) =>
+        db
+          .insert(jobCursors)
+          .values({ name, value, updatedAt: now })
+          .onConflictDoUpdate({
+            target: jobCursors.name,
+            set: { value, updatedAt: now },
+          });
+      if (step.kind === 'complete') {
+        await save(REGISTRY_CURSOR, step.cursor);
+        await db.delete(jobCursors).where(eq(jobCursors.name, REGISTRY_SWEEP));
+        sweepStatus = `complete, cursor ${step.cursor}`;
+      } else {
+        await save(REGISTRY_SWEEP, JSON.stringify(step.sweep));
+        sweepStatus =
+          step.sweep.page === sweep.page
+            ? `rereading from ${sweep.page ?? 'the first page'} (since ${sweep.since})`
+            : `next page ${step.sweep.page} (since ${sweep.since})`;
+      }
     }
-    console.log(`[ingest] ${source}`, JSON.stringify(result));
-    return NextResponse.json({ success: true, source, ...result });
+    console.log(
+      `[ingest] ${source}`,
+      JSON.stringify({ ...result, sweep: sweepStatus, fetchFailed }),
+    );
+    return NextResponse.json({
+      success: true,
+      source,
+      ...result,
+      sweep: sweepStatus,
+    });
   } catch (error) {
-    console.error('[ingest] failed', error);
+    // Workers Logs drops a Drizzle error's message; the cause names what D1 said.
+    const cause = (error as { cause?: unknown })?.cause;
+    console.error(
+      '[ingest] failed:',
+      error instanceof Error ? error.message.slice(0, 300) : String(error),
+      cause instanceof Error ? `cause: ${cause.message}` : '',
+    );
     return NextResponse.json({ error: 'Ingest failed.' }, { status: 500 });
   }
 }
