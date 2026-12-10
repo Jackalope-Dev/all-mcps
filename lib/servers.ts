@@ -1068,6 +1068,33 @@ export async function getIndexableIdsInCategory(
   }
 }
 
+/**
+ * Slim ranking rows for every servable listing we let search engines index
+ * (lib/listingIndexability.ts), plus how each one connects. One scan feeds
+ * all the curated hubs (lib/curatedHubs.ts), which cache the result. Null
+ * when D1 is unavailable or fails, so callers never cache a guess.
+ */
+export async function getIndexableRankingRows(): Promise<Server[] | null> {
+  try {
+    const { getCloudflareContext } = await import('@opennextjs/cloudflare');
+    const ctx = await getCloudflareContext();
+    if (!ctx?.env || !(ctx.env as any).DB) return null;
+    const db = drizzle((ctx.env as any).DB);
+    const rows = await db
+      .select({
+        ...RANKING_COLUMNS,
+        installKind: serversTable.installKind,
+        remoteEndpointUrl: serversTable.remoteEndpointUrl,
+      })
+      .from(serversTable)
+      .where(and(servableFilter(), indexableListingSql()));
+    return rows as unknown as Server[];
+  } catch (e) {
+    console.error('[servers] indexable ranking rows read failed:', e);
+    return null;
+  }
+}
+
 /** Newest indexable listings per category, cached: read by every listing page. */
 const NEWEST_IN_CATEGORY_CACHE = {
   freshMs: 6 * 60 * 60 * 1000,

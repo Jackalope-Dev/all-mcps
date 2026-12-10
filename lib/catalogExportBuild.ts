@@ -232,6 +232,9 @@ export async function buildLlmsTxt(
   content += `- Blog RSS: https://allmcps.com/blog/rss.xml\n`;
   content += `- All Guides: https://allmcps.com/guides\n`;
   content += `- Browse Categories: https://allmcps.com/categories\n`;
+  content += `- Official MCP Servers (published by the vendor, evidence checked by hand): https://allmcps.com/official\n`;
+  content += `- Remote MCP Servers (hosted endpoints, connect by URL, no local install): https://allmcps.com/remote-mcp-servers\n`;
+  content += `- New MCP Servers (latest listings that passed the quality bar): https://allmcps.com/new\n`;
   content += `- MCP Setup Guide (HowTo): https://allmcps.com/guide\n`;
   content += `- What is MCP: https://allmcps.com/what-is-mcp\n`;
   content += `- How to Find MCP Servers (official registry and directories compared, how to choose a server): https://allmcps.com/find-mcp-servers\n`;
