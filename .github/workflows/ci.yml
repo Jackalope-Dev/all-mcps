@@ -66,3 +66,9 @@ jobs:
         # there (confirmed 2026-09-07) instead of widening a token's scope —
         # this step needs no Cloudflare credentials at all now.
         run: bunx opennextjs-cloudflare build
+
+      - name: Smoke-test the built Worker
+        # Serves the bundle above in workerd (wrangler dev, local bindings,
+        # empty D1) and requests a few core pages. Next 16.5.0 (#239) passed
+        # every step above and then 500'd every request in production.
+        run: node scripts/smoke-worker.mjs
