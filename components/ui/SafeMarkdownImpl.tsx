@@ -11,8 +11,10 @@ import {
 } from '../../lib/outboundLinks';
 import { rehypeSplitLeadingSlash } from '../../lib/rehypeSplitLeadingSlash';
 import { resolveRepoLink } from '../../lib/repoLinks';
+import { youTubeVideoId } from '../../lib/youtube';
 import { CopyBlock } from './CopyBlock';
 import { MarkdownImage } from './MarkdownImage';
+import { YouTubeEmbed } from './YouTubeEmbed';
 
 const customSanitizeSchema = {
   ...defaultSchema,
@@ -66,6 +68,51 @@ function imageSrc(
   if (ownContent) return typeof src === 'string' && src ? src : null;
   return resolveRepoLink(src, repoUrl, true);
 }
+
+type HastNode = {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+};
+
+function hastText(node: HastNode): string {
+  if (node.type === 'text') return node.value ?? '';
+  return (node.children ?? []).map(hastText).join('');
+}
+
+/**
+ * A paragraph that is nothing but one link to a YouTube video (a bare URL or
+ * a markdown link alone on its line) is how LopeBase recommends a video.
+ * Returns what the embed needs, or null for any other paragraph: a YouTube
+ * link inside a sentence stays a link.
+ */
+function soleYouTubeLink(
+  node: HastNode | undefined,
+): { videoId: string; title: string } | null {
+  const children = (node?.children ?? []).filter(
+    (c) => !(c.type === 'text' && !c.value?.trim()),
+  );
+  if (children.length !== 1) return null;
+  const [link] = children;
+  if (link.type !== 'element' || link.tagName !== 'a') return null;
+  const href = link.properties?.href;
+  if (typeof href !== 'string') return null;
+  const videoId = youTubeVideoId(href);
+  if (!videoId) return null;
+  const text = hastText(link).trim();
+  const title = !text || /^https?:\/\//i.test(text) ? 'YouTube video' : text;
+  return { videoId, title };
+}
+
+/**
+ * LopeBase renders post images at 1200x630. The size is only a hint that
+ * reserves the space before the file loads (the browser switches to the real
+ * ratio once it has it), so a differently shaped image is never distorted.
+ */
+const LOPEBASE_IMAGE_PREFIX = 'https://app.lopebase.com/api/content/images/';
+const LOPEBASE_IMAGE_SIZE = { width: 1200, height: 630 };
 
 function MarkdownLink({
   href,
@@ -180,11 +227,36 @@ export function SafeMarkdown({
             {children}
           </MarkdownLink>
         ),
+        ...(ownContent
+          ? {
+              p: ({
+                node,
+                children,
+              }: React.ComponentProps<'p'> & { node?: unknown }) => {
+                const video = soleYouTubeLink(node as HastNode | undefined);
+                return video ? <YouTubeEmbed {...video} /> : <p>{children}</p>;
+              },
+            }
+          : {}),
         img: ({ src, alt, node: _node, style, ...props }) => {
           const resolved = imageSrc(src, repoUrl, ownContent);
           if (!resolved) return null;
+          const sizeHint =
+            resolved.startsWith(LOPEBASE_IMAGE_PREFIX) &&
+            props.width === undefined &&
+            props.height === undefined
+              ? LOPEBASE_IMAGE_SIZE
+              : {};
           return (
-            <MarkdownImage {...props} src={resolved} alt={alt} style={style} />
+            <MarkdownImage
+              loading="lazy"
+              decoding="async"
+              {...sizeHint}
+              {...props}
+              src={resolved}
+              alt={alt}
+              style={style}
+            />
           );
         },
         iframe: ({ src, title, node: _node, ...props }) => {
