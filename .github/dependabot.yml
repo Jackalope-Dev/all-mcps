@@ -44,6 +44,12 @@ updates:
       # dependencies breaks the Cloudflare deploy's install.
       - dependency-name: "@img/sharp-win32-*"
       - dependency-name: "@rollup/rollup-win32-*"
+      # Next 16.5.0 took production down on 2026-12-10: OpenNext 1.20.19 can't
+      # bundle its dynamic require of functions-config-manifest, so every
+      # request 500'd (#239, reverted in 6cc5bb0). Drop this once an OpenNext
+      # release supports 16.5, and bump the two together.
+      - dependency-name: "next"
+        versions: [">=16.5.0"]
 
   # The MCP server ships its own package.json.
   - package-ecosystem: npm
