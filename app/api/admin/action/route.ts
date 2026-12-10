@@ -20,6 +20,7 @@ import {
   snapshotGateDecision,
 } from '../../../../lib/autoDecision';
 import { DEFAULT_SUBMIT_CATEGORY } from '../../../../lib/categories';
+import { withD1Retry } from '../../../../lib/d1Retry';
 import { cleanListingDescription } from '../../../../lib/description';
 import { recheckEndpointNow } from '../../../../lib/endpointRecheck';
 import { computeFeaturedUntil } from '../../../../lib/featuredGrant';
@@ -69,7 +70,7 @@ import { upsertSignals } from '../../../../lib/signalStore';
 import { getAppUrl } from '../../../../lib/stripe';
 import { blockSubmitter } from '../../../../lib/submitterBlocks';
 import { classifyTags } from '../../../../lib/tagClassifier';
-import { isSafeSubmissionUrl } from '../../../../lib/urlSafety';
+import { isSafeSubmissionUrl, normalizeUrl } from '../../../../lib/urlSafety';
 import { websiteUrlEditPatch } from '../../../../lib/websiteUrlEdit';
 
 const actionSchema = z.object({
@@ -114,6 +115,8 @@ const actionSchema = z.object({
       category: z.string().trim().min(1).max(100).optional(),
       url: z.string().trim().min(1).optional(),
       websiteUrl: z.string().trim().optional(),
+      /** The hosted MCP endpoint; '' clears it. */
+      remoteEndpointUrl: z.string().trim().max(2000).optional(),
       /** '' clears the pricing (the page then shows none). */
       pricingModel: z.enum(PRICING_MODELS).or(z.literal('')).optional(),
       pricingNotes: z.string().trim().max(PRICING_NOTES_MAX_CHARS).optional(),
@@ -237,7 +240,12 @@ export async function POST(req: Request) {
 
     if (action === 'approve') {
       await snapshotGateDecision(db, id);
-      const approved = await approvePendingListing(db, id);
+      // The status update is guarded on status = 'pending', so a retry after
+      // D1 shed the first attempt can't approve twice (Dec 2026: an approve
+      // failed outright while D1 was overloaded at a cron tick).
+      const approved = await withD1Retry(`approve ${id}`, () =>
+        approvePendingListing(db, id),
+      );
       if (!approved) {
         return NextResponse.json(
           { error: 'Server not found or not in pending state.' },
@@ -289,13 +297,15 @@ export async function POST(req: Request) {
       await snapshotGateDecision(db, id);
       // The reason codes pick the email copy when the admin left the text
       // empty, and decide whether the submission is kept for an edit.
-      const rejected = await rejectPendingListing(db, id, {
-        feedback: reason,
-        reasons,
-        note: reasonNote,
-        source: source === 'triage' ? 'triage' : 'modal',
-        decidedBy: adminEmail,
-      });
+      const rejected = await withD1Retry(`reject ${id}`, () =>
+        rejectPendingListing(db, id, {
+          feedback: reason,
+          reasons,
+          note: reasonNote,
+          source: source === 'triage' ? 'triage' : 'modal',
+          decidedBy: adminEmail,
+        }),
+      );
       if (!rejected) {
         return NextResponse.json(
           { error: 'Server not found or not in pending state.' },
@@ -360,6 +370,21 @@ export async function POST(req: Request) {
             fields.websiteUrl,
           ),
         );
+      }
+
+      if (fields.remoteEndpointUrl !== undefined) {
+        const endpoint = normalizeUrl(fields.remoteEndpointUrl);
+        if (endpoint && !isSafeSubmissionUrl(endpoint)) {
+          return NextResponse.json(
+            { error: 'MCP endpoint must be a public http(s) address.' },
+            { status: 400 },
+          );
+        }
+        // A new endpoint starts unproven; the health cron handshakes it (and
+        // reads its tools) on its next pass, or "Check health" does it now.
+        updates.remoteEndpointUrl = endpoint || null;
+        updates.remoteEndpointHealthy = null;
+        updates.remoteEndpointCheckedAt = null;
       }
 
       Object.assign(

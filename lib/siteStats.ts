@@ -456,6 +456,40 @@ function queryQualityTierPage(
     .limit(QUALITY_TIER_PAGE_SIZE);
 }
 
+const EMPTY_STDIO_VERIFY_STATS: SiteStats['stdioVerifyStats'] = {
+  totalTested: 0,
+  okCount: 0,
+  needsCredentialsCount: 0,
+  handshakeFailedCount: 0,
+  installFailedCount: 0,
+  avgDurationMs: 0,
+};
+
+/** Sandbox outcome counts across every stdio verification run. Throws on a D1 failure. */
+async function queryStdioVerifyStats(
+  db: any,
+): Promise<SiteStats['stdioVerifyStats']> {
+  const rows = await db
+    .select({
+      totalTested: count(),
+      okCount: sql<number>`sum(case when ${stdioVerifications.status} = 'ok' then 1 else 0 end)`,
+      needsCredentialsCount: sql<number>`sum(case when ${stdioVerifications.status} = 'needs_credentials' then 1 else 0 end)`,
+      handshakeFailedCount: sql<number>`sum(case when ${stdioVerifications.status} = 'handshake_failed' then 1 else 0 end)`,
+      installFailedCount: sql<number>`sum(case when ${stdioVerifications.status} = 'install_failed' then 1 else 0 end)`,
+      avgDurationMs: sql<number>`avg(case when ${stdioVerifications.status} = 'ok' then ${stdioVerifications.durationMs} else null end)`,
+    })
+    .from(stdioVerifications);
+  const r = rows[0];
+  return {
+    totalTested: Number(r?.totalTested ?? 0),
+    okCount: Number(r?.okCount ?? 0),
+    needsCredentialsCount: Number(r?.needsCredentialsCount ?? 0),
+    handshakeFailedCount: Number(r?.handshakeFailedCount ?? 0),
+    installFailedCount: Number(r?.installFailedCount ?? 0),
+    avgDurationMs: Math.round(Number(r?.avgDurationMs ?? 0)),
+  };
+}
+
 /**
  * Live stats from D1, or null when D1 is unreachable (callers fall back to the
  * snapshot). `stale` is the copy being refreshed, if any.
@@ -488,7 +522,6 @@ async function querySiteStats(
       endpointRows,
       topCountryRows,
       serverExtraRows,
-      stdioVerifyRows,
     ] = await Promise.all([
       db
         .select({
@@ -593,18 +626,6 @@ async function querySiteStats(
         .from(servers)
         .where(servable())
         .catch(() => []),
-
-      db
-        .select({
-          totalTested: count(),
-          okCount: sql<number>`sum(case when ${stdioVerifications.status} = 'ok' then 1 else 0 end)`,
-          needsCredentialsCount: sql<number>`sum(case when ${stdioVerifications.status} = 'needs_credentials' then 1 else 0 end)`,
-          handshakeFailedCount: sql<number>`sum(case when ${stdioVerifications.status} = 'handshake_failed' then 1 else 0 end)`,
-          installFailedCount: sql<number>`sum(case when ${stdioVerifications.status} = 'install_failed' then 1 else 0 end)`,
-          avgDurationMs: sql<number>`avg(case when ${stdioVerifications.status} = 'ok' then ${stdioVerifications.durationMs} else null end)`,
-        })
-        .from(stdioVerifications)
-        .catch(() => []),
     ]);
 
     // Run after the aggregates, not beside them: D1 runs one query at a time.
@@ -613,6 +634,16 @@ async function querySiteStats(
     const qualityTierRows = await queryQualityTiers(db).catch((err) => {
       console.error('[getSiteStats] quality tier scan failed:', d1Cause(err));
       return stale?.qualityTierBreakdown ?? null;
+    });
+
+    // Also on its own, after the rest. Inside the Promise.all above, a failed
+    // scan came back as [] and /trust showed "No runs yet" over thousands of
+    // runs, cached for a day (Dec 2026). Keep the last good numbers instead.
+    const stdioVerifyStats = await queryStdioVerifyStats(db).catch((err) => {
+      console.error('[getSiteStats] sandbox stats scan failed:', d1Cause(err));
+      return stale && stale.stdioVerifyStats.totalTested > 0
+        ? stale.stdioVerifyStats
+        : EMPTY_STDIO_VERIFY_STATS;
     });
 
     const fallback = getSnapshotFallback();
@@ -733,12 +764,6 @@ async function querySiteStats(
       (dbTotal || fallback.totalServers) - introspectedCount - readmeCount,
     );
 
-    const verifyTotal = Number(stdioVerifyRows[0]?.totalTested ?? 0);
-    const verifyOk = Number(stdioVerifyRows[0]?.okCount ?? 0);
-    const verifyAvgMs = Math.round(
-      Number(stdioVerifyRows[0]?.avgDurationMs ?? 0),
-    );
-
     const dbReciprocalBadges = Number(
       serverExtraRows[0]?.reciprocalBadges ?? fallback.reciprocalBadgeCount,
     );
@@ -774,18 +799,7 @@ async function querySiteStats(
         readme: readmeCount,
         unparsed: unparsedCount,
       },
-      stdioVerifyStats: {
-        totalTested: verifyTotal,
-        okCount: verifyOk,
-        needsCredentialsCount: Number(
-          stdioVerifyRows[0]?.needsCredentialsCount ?? 0,
-        ),
-        handshakeFailedCount: Number(
-          stdioVerifyRows[0]?.handshakeFailedCount ?? 0,
-        ),
-        installFailedCount: Number(stdioVerifyRows[0]?.installFailedCount ?? 0),
-        avgDurationMs: verifyAvgMs,
-      },
+      stdioVerifyStats,
       qualityTierBreakdown: qualityTierRows,
       reciprocalBadgeCount: dbReciprocalBadges,
       recentCommitCount30d: dbRecentCommits,

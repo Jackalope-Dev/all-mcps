@@ -146,6 +146,7 @@ export async function GET(req: Request) {
           name: servers.name,
           url: servers.url,
           websiteUrl: servers.websiteUrl,
+          remoteEndpointUrl: servers.remoteEndpointUrl,
           submitterEmail: servers.submitterEmail,
           description: servers.description,
           category: servers.category,

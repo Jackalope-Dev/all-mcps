@@ -112,7 +112,12 @@ function Card({
  * Backed by the `conversions` table (lib/conversions.ts).
  */
 export function AdminAcquisitionView() {
-  const [days, setDays] = useState<(typeof RANGES)[number]>(30);
+  // A new object on every pick or Retry, so the effect refetches even when
+  // the range is unchanged.
+  const [request, setRequest] = useState<{ days: (typeof RANGES)[number] }>({
+    days: 30,
+  });
+  const { days } = request;
   const [data, setData] = useState<AcquisitionReport | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -120,7 +125,7 @@ export function AdminAcquisitionView() {
     let cancelled = false;
     setData(null);
     setFailed(false);
-    fetch(`/api/admin/acquisition?days=${days}`)
+    fetch(`/api/admin/acquisition?days=${request.days}`)
       .then((res) =>
         res.ok
           ? (res.json() as Promise<AcquisitionReport>)
@@ -135,7 +140,7 @@ export function AdminAcquisitionView() {
     return () => {
       cancelled = true;
     };
-  }, [days]);
+  }, [request]);
 
   const totals = data?.totals;
 
@@ -148,7 +153,7 @@ export function AdminAcquisitionView() {
             type="button"
             className="chip"
             aria-pressed={days === d}
-            onClick={() => setDays(d)}
+            onClick={() => setRequest({ days: d })}
           >
             Last {d} days
           </button>
@@ -156,7 +161,16 @@ export function AdminAcquisitionView() {
       </div>
 
       {failed && (
-        <p className="adm-card-empty">Acquisition data could not be loaded.</p>
+        <p className="adm-card-empty">
+          Acquisition data could not be loaded.{' '}
+          <button
+            type="button"
+            className="chip"
+            onClick={() => setRequest({ days })}
+          >
+            Retry
+          </button>
+        </p>
       )}
       {!data && !failed && <AdminSkeletonList rows={4} />}
 

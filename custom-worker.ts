@@ -90,6 +90,9 @@ async function withRelayedSecrets(env: CloudflareEnv): Promise<CloudflareEnv> {
   return mergeRelayedSecrets(env, relayed.values);
 }
 
+/** Longer than D1's 10-second resource window (see the scheduled loop). */
+const CRON_FAILURE_COOLDOWN_MS = 11_000;
+
 async function runCronJob(
   job: CronJob,
   env: CloudflareEnv,
@@ -220,6 +223,15 @@ export default {
       const result = await runCronJob(job, jobEnv, ctx);
       if (job.drainable && (result.drained || result.failed)) {
         stopped.add(job.path);
+      }
+      // A failed run is almost always D1 shedding load, and its limit is
+      // over a 10-second window: the next job started straight away hit the
+      // same window and failed within the same second, so one overload used
+      // to waste the whole tick (Dec 2026). Let the window pass first.
+      if (result.failed) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, CRON_FAILURE_COOLDOWN_MS),
+        );
       }
     }
   },

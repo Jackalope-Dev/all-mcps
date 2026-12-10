@@ -16,6 +16,7 @@
 
 import { type SQL, sql } from 'drizzle-orm';
 import type { drizzle } from 'drizzle-orm/d1';
+import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core';
 import {
   BACKFILL_LISTING_SELECT,
   type BackfillListing,
@@ -79,9 +80,23 @@ async function readListings(db: Db, ids: string[]) {
   return out;
 }
 
+const dialect = new SQLiteSyncDialect();
+
+/**
+ * Raw statements as one D1 batch (one transaction). Straight to the D1
+ * binding: drizzle's d1 batch() reads `.stmt` off each query, which a
+ * `db.run(sql)` raw query doesn't have, so every refresh batch with
+ * parameters threw "Cannot read properties of undefined (reading 'bind')"
+ * and no install was ever refreshed (Dec 2026).
+ */
 function runBatch(db: Db, statements: SQL[]) {
-  const queries = statements.map((s) => db.run(s));
-  return db.batch(queries as [(typeof queries)[number]]);
+  const d1 = db.$client;
+  return d1.batch(
+    statements.map((s) => {
+      const { sql: text, params } = dialect.sqlToQuery(s);
+      return d1.prepare(text).bind(...params);
+    }),
+  );
 }
 
 /**

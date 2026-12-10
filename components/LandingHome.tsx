@@ -176,6 +176,15 @@ export function LandingIntents() {
           <Link href="/categories" className="link-arrow">
             All categories <ArrowRight size={15} aria-hidden="true" />
           </Link>
+          <Link href="/official" className="link-arrow">
+            Official servers <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+          <Link href="/remote-mcp-servers" className="link-arrow">
+            Remote servers <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+          <Link href="/new" className="link-arrow">
+            New servers <ArrowRight size={15} aria-hidden="true" />
+          </Link>
         </div>
       </div>
     </section>

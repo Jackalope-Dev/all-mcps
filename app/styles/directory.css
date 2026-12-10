@@ -504,6 +504,16 @@
   max-width: 40rem;
 }
 
+.dir-browse-shortcuts {
+  margin: 0.5rem 0 0;
+  color: var(--text-tertiary);
+  font-size: 0.875rem;
+}
+
+.dir-browse-shortcuts a {
+  color: var(--accent-color);
+}
+
 .dir-search {
   position: relative;
   display: flex;
@@ -1083,6 +1093,13 @@
 
 .dir-more-meta {
   font-size: 0.8125rem;
+  color: var(--text-tertiary);
+}
+
+/* /new: the date a listing was added, above its row. */
+.dir-added {
+  margin: 0 0 0.3rem;
+  font-size: 0.75rem;
   color: var(--text-tertiary);
 }
 

@@ -69,8 +69,9 @@ date: 2026-11-05 # publish day; future dates stay hidden until then
 updated: 2026-11-20 # optional: last real edit, drives dateModified + sitemap lastmod
 slug: "post-slug" # matches the filename
 tags: ["Building Servers", "mcp oauth"]
-image: "https://..." # optional: first image (also in the body); JSON-LD only
+image: "https://..." # optional cover: JSON-LD and social previews
 image_alt: "..."
+image_kind: "artwork" # optional: "artwork" covers also show as the post hero; a "title_card" stays social-only
 faq: [{ "q": "Question?", "a": "Answer." }] # optional, renders FAQ + FAQPage data
 ---
 ```
@@ -81,6 +82,9 @@ faq: [{ "q": "Question?", "a": "Answer." }] # optional, renders FAQ + FAQPage da
 - LopeBase also keeps the FAQ as a `## FAQ` section in the body; the loader strips it so
   the FAQ renders once.
 - Body: `##` headings build the table of contents; keep heading text plain.
+- Body media: a YouTube link alone on its own line renders as a click-to-load embed
+  (`components/ui/YouTubeEmbed.tsx`); a YouTube link inside a sentence stays a link.
+  Images lazy-load, and LopeBase-hosted ones get a 1200x630 size hint.
 - Everything else (tag filters, search, RSS, sitemap entry, JSON-LD) is generated from
   the file. Posts are statically generated: they go live on the next deploy.
 

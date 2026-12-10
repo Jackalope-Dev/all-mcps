@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, or, type SQL } from 'drizzle-orm';
+import { and, eq, gte, inArray, or, type SQL, sql } from 'drizzle-orm';
 import type { drizzle } from 'drizzle-orm/d1';
 import { servers, submissionIps, submitterBlocks } from '../db/schema';
 import {
@@ -128,6 +128,33 @@ export function screenStatus(error: string): number {
   if (error === SUBMIT_RATE_ERROR) return 429;
   if (error === BLOCKED_SUBMITTER_ERROR) return 403;
   return 400;
+}
+
+/**
+ * Listings one email may have waiting for review at once. Terms §5 bans bulk
+ * submissions; one publisher once queued 48 near-identical marketplace
+ * listings in a week, and the review queue is where that cost lands.
+ */
+export const MAX_PENDING_PER_SUBMITTER = 5;
+
+/** True when this email already has MAX_PENDING_PER_SUBMITTER listings pending. */
+export async function overPendingSubmissionCap(
+  db: Db,
+  email: string,
+): Promise<boolean> {
+  const e = email.trim().toLowerCase();
+  if (!e) return false;
+  const rows = await db
+    .select({ id: servers.id })
+    .from(servers)
+    .where(
+      and(
+        eq(servers.status, 'pending'),
+        sql`lower(${servers.submitterEmail}) = ${e}`,
+      ),
+    )
+    .limit(MAX_PENDING_PER_SUBMITTER);
+  return rows.length >= MAX_PENDING_PER_SUBMITTER;
 }
 
 /** Listings one connection may submit per hour, across every isolate. */
