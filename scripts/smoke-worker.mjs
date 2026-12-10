@@ -8,9 +8,12 @@
 // same bundle in workerd, the runtime production uses.
 //
 // No Cloudflare credentials: wrangler.build.jsonc leaves out the bindings with
-// no local emulation, and D1 is a local, empty copy with the migrations
-// applied. Pages render with no listings; this checks they render at all.
+// no local emulation, and D1 is a local, empty copy of the schema. Pages
+// render with no listings; this checks that they render at all.
 import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const PORT = Number(process.env.SMOKE_PORT ?? 8787);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
@@ -40,16 +43,30 @@ function runBin(args) {
   }
 }
 
-// Empty tables, so a page's D1 reads return no rows instead of "no such table".
+// Empty tables, so a page's D1 reads return no rows instead of "no such
+// table". From db/schema.ts, not the drizzle/ migrations: those don't replay
+// from scratch (one alters a column prod got outside a migration).
+const schema = spawnSync('bunx', ['drizzle-kit', 'export', '--sql'], {
+  encoding: 'utf8',
+  maxBuffer: 16 * 1024 * 1024,
+});
+if (schema.status !== 0 || !schema.stdout.includes('CREATE TABLE')) {
+  console.error(`smoke: drizzle-kit export failed\n${schema.stderr}`);
+  process.exit(1);
+}
+const schemaDir = mkdtempSync(join(tmpdir(), 'smoke-schema-'));
+const schemaFile = join(schemaDir, 'schema.sql');
+writeFileSync(schemaFile, schema.stdout);
 runBin([
   'wrangler',
   'd1',
-  'migrations',
-  'apply',
+  'execute',
   'DB',
   '--local',
   '-c',
   CONFIG,
+  '--file',
+  schemaFile,
 ]);
 
 // Fill the local ISR cache from the build, as deploy fills R2 (what
