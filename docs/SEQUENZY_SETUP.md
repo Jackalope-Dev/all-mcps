@@ -32,11 +32,15 @@ outright (it has no fallback — sending the digest is the entire point of that 
   (`x8r0du7z66k34tdyuwnsvxwt`) tagged `submitted-listing`.
 - `POST /api/newsletter/subscribe` — footer/homepage/modal signups are added to the "Newsletter
   Subscribers" list (`ta0zh9e3l9rcjlfpzpk80tcn`) tagged `newsletter-signup`.
-- `POST /api/stripe/webhook` — on `checkout.session.completed`, the same subscriber (matched by
-  email) gets tagged `paid-priority_review`, `paid-featured_7d`, or `paid-premium_monthly`.
-- Suppression (not emailing people who already paid) is handled by Sequenzy's **native Stripe
-  integration**, already connected in the dashboard — it auto-tags any matching subscriber
-  `customer`. The `paid-*` tags above are for future segmentation only, not suppression.
+- A purchase (`POST /api/stripe/webhook` on `checkout.session.completed`, or an x402 boost
+  payment) tags both the checkout address and the listing's submitter address with
+  `paid-<sku>` (for example `paid-priority_review`) and `customer`. See `fulfillBoostPurchase`
+  in `lib/boostPurchase.ts`.
+- Suppression (not emailing people who already paid): the sequences stop on the `customer`
+  tag. Sequenzy's **native Stripe integration** also adds it, but only to the address typed
+  at checkout, after a delay, and never for x402 payments, so the app adds it itself. Any
+  sequence that sells a paid product must stop on `customer`. The `paid-*` tags are for
+  segmentation.
 - `POST /api/cron/newsletter-digest` (weekly) — builds fresh new/trending-listing content from D1
   and schedules a one-off Sequenzy campaign to the Newsletter Subscribers list. **Automated by
   Cloudflare Worker cron on Monday 12:00 UTC** (`custom-worker.ts`). GitHub workflow is

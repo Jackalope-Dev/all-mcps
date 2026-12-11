@@ -71,6 +71,22 @@ export async function boostEligibilityError(
   return null;
 }
 
+/**
+ * The tag Sequenzy's sequences stop on. Its Stripe integration adds it too,
+ * but only to the address typed at checkout, some time after the payment, and
+ * never for an x402 payment.
+ */
+const CUSTOMER_TAG = 'customer';
+
+/**
+ * Every address the upsell emails could reach for a paid listing: the one
+ * used at checkout and the submitter's, which often differ. The sequences run
+ * on the submitter's.
+ */
+function buyerEmails(...emails: (string | null | undefined)[]): string[] {
+  return [...new Set(emails.flatMap((e) => e?.trim().toLowerCase() || []))];
+}
+
 function addDays(from: Date, days: number): Date {
   return new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
 }
@@ -100,7 +116,7 @@ export type BoostFulfillment = {
 
 /**
  * Turns on what was paid for, records the conversion, and tags the buyer in
- * Sequenzy. Called by the Stripe webhook and the x402 boost endpoint.
+ * Sequenzy so the upsell sequences stop. Called by the Stripe webhook and the x402 boost endpoint.
  */
 export async function fulfillBoostPurchase(
   db: DrizzleD1Database,
@@ -170,14 +186,11 @@ export async function fulfillBoostPurchase(
     stripeSessionId: input.paymentRef,
   });
 
-  const email = input.email || current?.submitterEmail || null;
-  if (email) {
-    try {
-      await syncSequenzySubscriber({ email, tags: [`paid-${sku}`] });
-    } catch (err) {
-      console.error(`Failed to sync Sequenzy subscriber for ${email}:`, err);
-    }
-  }
+  await Promise.all(
+    buyerEmails(input.email, current?.submitterEmail).map((email) =>
+      syncSequenzySubscriber({ email, tags: [`paid-${sku}`, CUSTOMER_TAG] }),
+    ),
+  );
 
   const [updated] = await db
     .select()
