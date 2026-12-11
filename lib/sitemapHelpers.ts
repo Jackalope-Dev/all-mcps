@@ -9,6 +9,7 @@ import { unstable_cache } from 'next/cache';
 import serversData from '../data/mcp-servers.json';
 import { servers as serversTable } from '../db/schema';
 import { INDEXABLE_COMPARE_PAIRS } from './comparePairs';
+import { errorMessage } from './d1Retry';
 import { isListingIndexable } from './listingIndexability';
 
 /**
@@ -370,7 +371,10 @@ async function fetchSitemapSummaryFromD1(): Promise<SitemapSummary | null> {
     if (msg.includes('no such table') || msg.includes('D1_ERROR')) {
       console.warn('[sitemap] D1 not available, falling back.');
     } else {
-      console.error('[sitemap] Failed to fetch D1 for sitemap:', e);
+      console.error(
+        '[sitemap] Failed to fetch D1 for sitemap:',
+        errorMessage(e),
+      );
     }
     return null;
   }

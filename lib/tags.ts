@@ -6,6 +6,7 @@ import {
   hubPageSlice,
   TAG_MAX_PAGES,
 } from './categoryPagination';
+import { errorMessage } from './d1Retry';
 import { swrEdgeCache } from './edgeCache';
 import { engagementScore } from './search';
 import {
@@ -201,7 +202,7 @@ const getTagIndex = cache(async function getTagIndex(): Promise<TagIndex> {
         return Object.keys(index.tags).length > 0 ? index : null;
       } catch (e) {
         // D1 failed mid-walk: a partial index would undercount every tag.
-        console.error('[tags] tag index build failed:', e);
+        console.error('[tags] tag index build failed:', errorMessage(e));
         return null;
       }
     },

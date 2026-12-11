@@ -13,8 +13,12 @@
 const RETRY_DELAY_MS = 1500;
 const RETRY_JITTER_MS = 1500;
 
-/** The innermost cause: Drizzle wraps D1's error in "Failed query: <the whole SQL>". */
-function errorMessage(err: unknown): string {
+/**
+ * The innermost cause: Drizzle wraps D1's error in "Failed query: <the whole SQL>".
+ * Logging the error object itself printed only a minified stack in Workers
+ * logs, without what D1 said.
+ */
+export function errorMessage(err: unknown): string {
   if (!(err instanceof Error)) return String(err);
   const cause = (err as { cause?: unknown }).cause;
   return cause ? errorMessage(cause) : err.message.slice(0, 300);

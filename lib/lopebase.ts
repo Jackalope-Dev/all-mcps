@@ -21,6 +21,7 @@ import {
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { servers, users } from '../db/schema';
 import { acquisitionForLopebase, loadConversions } from './conversions';
+import { swrEdgeCache } from './edgeCache';
 import { PAID_PRODUCTS } from './pricing';
 
 /**
@@ -326,67 +327,81 @@ const userColumns = {
   created_at: users.createdAt,
 };
 
+const STATS_CACHE_KEY = 'lopebase/stats/v1';
+const STATS_CACHE = { freshMs: 15 * 60 * 1000, maxAgeSeconds: 6 * 60 * 60 };
+
 export function d1LopebaseStore(db: DrizzleD1Database): LopebaseStore {
   const acquisition = async () =>
     acquisitionForLopebase(await loadConversions(db, 28));
+  const loadStats = async (): Promise<Record<string, number>> => {
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const [
+      [userCount],
+      [listingCount],
+      [liveCount],
+      [newListings],
+      [paying],
+      signups,
+      acquired,
+    ] = await Promise.all([
+      db.select({ n: count() }).from(users),
+      db.select({ n: count() }).from(servers),
+      db
+        .select({ n: count() })
+        .from(servers)
+        .where(eq(servers.status, 'active')),
+      db
+        .select({ n: count() })
+        .from(servers)
+        .where(gte(servers.createdAt, weekAgo)),
+      db
+        .select({ n: countDistinct(servers.stripeSubscriptionId) })
+        .from(servers)
+        .where(eq(servers.premiumStatus, 'active')),
+      // users.created_at exists from migration 0076 and is null on older
+      // rows, so this counts real signups only from that deploy onward.
+      // Left out (not zero) if the column is missing.
+      db
+        .select({ n: count() })
+        .from(users)
+        .where(gte(users.createdAt, weekAgo))
+        .then(([row]) => row.n)
+        .catch((err) => {
+          console.error('[lopebase] signup stats failed:', err);
+          return null;
+        }),
+      // Optional extra: if the conversions table is missing (deploy before
+      // migration) the core stats must still load.
+      acquisition().catch((err) => {
+        console.error('[lopebase] acquisition stats failed:', err);
+        return null;
+      }),
+    ]);
+    return {
+      users: userCount.n,
+      // LopeBase's standard name for new accounts in the last 7 days.
+      ...(signups === null ? {} : { signups_7d: signups }),
+      listings: listingCount.n,
+      listings_live: liveCount.n,
+      listings_submitted_7d: newListings.n,
+      paying_customers: paying.n,
+      mrr_usd: paying.n * PREMIUM_MONTHLY_USD,
+      ...acquired?.stats,
+    };
+  };
   return {
     acquisition,
 
+    // LopeBase polls the overview every few minutes, and the paying count is
+    // a full scan of servers (premium_status has no index): ~550 scans and
+    // ~28M rows read a day, on the same D1 that answers "overloaded" to page
+    // renders. Admin counts don't need to be live, so serve them from the
+    // shared cache and reload at most every STATS_CACHE.freshMs.
     async stats() {
-      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-      const [
-        [userCount],
-        [listingCount],
-        [liveCount],
-        [newListings],
-        [paying],
-        signups,
-        acquired,
-      ] = await Promise.all([
-        db.select({ n: count() }).from(users),
-        db.select({ n: count() }).from(servers),
-        db
-          .select({ n: count() })
-          .from(servers)
-          .where(eq(servers.status, 'active')),
-        db
-          .select({ n: count() })
-          .from(servers)
-          .where(gte(servers.createdAt, weekAgo)),
-        db
-          .select({ n: countDistinct(servers.stripeSubscriptionId) })
-          .from(servers)
-          .where(eq(servers.premiumStatus, 'active')),
-        // users.created_at exists from migration 0076 and is null on older
-        // rows, so this counts real signups only from that deploy onward.
-        // Left out (not zero) if the column is missing.
-        db
-          .select({ n: count() })
-          .from(users)
-          .where(gte(users.createdAt, weekAgo))
-          .then(([row]) => row.n)
-          .catch((err) => {
-            console.error('[lopebase] signup stats failed:', err);
-            return null;
-          }),
-        // Optional extra: if the conversions table is missing (deploy before
-        // migration) the core stats must still load.
-        acquisition().catch((err) => {
-          console.error('[lopebase] acquisition stats failed:', err);
-          return null;
-        }),
-      ]);
-      return {
-        users: userCount.n,
-        // LopeBase's standard name for new accounts in the last 7 days.
-        ...(signups === null ? {} : { signups_7d: signups }),
-        listings: listingCount.n,
-        listings_live: liveCount.n,
-        listings_submitted_7d: newListings.n,
-        paying_customers: paying.n,
-        mrr_usd: paying.n * PREMIUM_MONTHLY_USD,
-        ...acquired?.stats,
-      };
+      return (
+        (await swrEdgeCache(STATS_CACHE_KEY, STATS_CACHE, loadStats)) ??
+        loadStats()
+      );
     },
 
     async listUsers({ limit, cursor, search }) {
