@@ -467,6 +467,26 @@ export const servers = sqliteTable(
       table.license,
       table.id,
     ),
+    // The homepage showcase pool (queryShowcasePool in lib/servers.ts) orders
+    // the servable set by stars, downloads, upvotes, copies, views. Without
+    // this the planner sorted all ~40k servable rows in a temp b-tree to keep
+    // 300: 2.5 s a run, ~180 runs a day (D1 insights, Dec 2026). In this order
+    // it walks from the top and stops once the pool is full.
+    servableStarsIdx: index('idx_servers_servable_stars').on(
+      table.status,
+      table.staleFlaggedAt,
+      table.githubStars,
+      table.npmDownloads,
+      table.upvotes,
+      table.copies,
+      table.views,
+    ),
+    // Paying subscriptions (lib/lopebase.ts stats): premium_status is 'free'
+    // on all but a handful of rows, and the count walked the whole table.
+    premiumStatusIdx: index('idx_servers_premium_status').on(
+      table.premiumStatus,
+      table.stripeSubscriptionId,
+    ),
     statusLastCheckedIdx: index('idx_servers_status_last_checked').on(
       table.status,
       table.lastCheckedAt,

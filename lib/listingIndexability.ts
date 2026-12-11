@@ -410,7 +410,8 @@ export function indexableListingSql(): SQL {
   // every scan loaded it for all ~37k rows: 2.6 s for the hub counts and 10 s
   // for a small category's newest list, long enough for D1 to reset and fail
   // every query in flight (Nov 2026). Now only the ~1k rows that pass
-  // everything else load it.
+  // everything else reach it, and octet_length reads the stored size without
+  // loading the text.
   return sql`(CASE
     WHEN ${servers.id} IN (${idList(Object.keys(DUPLICATE_LISTINGS))}) THEN 0
     WHEN ${servers.staleFlaggedAt} IS NOT NULL THEN 0
@@ -420,6 +421,6 @@ export function indexableListingSql(): SQL {
       coalesce(${servers.isOfficial}, 0) = 1 OR coalesce(${servers.ownerVerified}, 0) = 1
       OR ${strong}
       OR (NOT ${genericSlug} AND ((${traction} AND ${verifiedRun} AND ${alive}) OR ${submitted}))
-    ) THEN (CASE WHEN coalesce(${servers.aiDoc}, '') = '' THEN 0 ELSE 1 END)
+    ) THEN (CASE WHEN coalesce(octet_length(${servers.aiDoc}), 0) = 0 THEN 0 ELSE 1 END)
     ELSE 0 END) = 1`;
 }

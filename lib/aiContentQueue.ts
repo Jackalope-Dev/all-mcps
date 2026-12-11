@@ -289,8 +289,12 @@ function changedDueWhere(now: Date) {
 
 // --- Install pass --------------------------------------------------------
 
-/** A real writeup exists (excludes NULL and the '' skip marker). */
-export const hasWriteup = sql`${servers.aiDoc} != ''`;
+/**
+ * A real writeup exists (excludes NULL and the '' skip marker). octet_length,
+ * not `!= ''`: it reads the stored size without loading the writeup from its
+ * overflow pages, and the install walk tests it on every row it pages over.
+ */
+export const hasWriteup = sql`octet_length(${servers.aiDoc}) > 0`;
 
 /** Index entries per page of the install-candidate walk. */
 const INSTALL_SCAN_PAGE = 1000;

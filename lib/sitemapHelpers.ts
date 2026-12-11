@@ -236,7 +236,10 @@ const SITEMAP_SERVER_COLUMNS = {
   upvotes: serversTable.upvotes,
   // Boolean, not the doc itself — curated compare pairs are only submitted
   // when both sides have a writeup (lib/comparePairs.ts).
-  hasAiDoc: sql<number>`${serversTable.aiDoc} IS NOT NULL AND ${serversTable.aiDoc} != ''`,
+  // octet_length reads the stored size without loading the text, which for a
+  // writeup sits in overflow pages: `ai_doc != ''` loaded it for every active
+  // row on every page of the scan (5-15x slower per page on prod D1).
+  hasAiDoc: sql<number>`coalesce(octet_length(${serversTable.aiDoc}), 0) > 0`,
   // Feed isListingIndexable's proof-it-runs check (hasVerifiedRun).
   toolsSource: serversTable.toolsSource,
   installNeedsConfig: serversTable.installNeedsConfig,

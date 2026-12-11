@@ -104,9 +104,18 @@ function facetConditions(p: BrowseParams): SQL[] {
   return out;
 }
 
-/** Premium or an active featured boost (lib/featuredStatus.ts isFeaturedListing). */
+/**
+ * Premium or an active featured boost (lib/featuredStatus.ts isFeaturedListing).
+ *
+ * Written as two index lookups because the plain OR form
+ * (`is_premium = 1 OR coalesce(featured_until, 0) > ?`) can use neither index:
+ * SQLite walked every servable row and loaded each one to find the handful of
+ * paid listings, 0.1-2.3 s a query on prod D1. The id set is the same (every
+ * caller's WHERE already holds servableSql, so status = 'active' here drops
+ * nothing), found in a few ms.
+ */
 function featuredSql(nowSec: number): SQL {
-  return sql`(s.is_premium = 1 OR coalesce(s.featured_until, 0) > ${nowSec})`;
+  return sql`s.rowid IN (SELECT rowid FROM servers WHERE status = 'active' AND is_premium = 1 UNION ALL SELECT rowid FROM servers WHERE status = 'active' AND featured_until > ${nowSec})`;
 }
 
 /**

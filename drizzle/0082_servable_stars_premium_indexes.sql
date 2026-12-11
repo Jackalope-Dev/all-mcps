@@ -1,0 +1,2 @@
+CREATE INDEX `idx_servers_servable_stars` ON `servers` (`status`,`stale_flagged_at`,`github_stars`,`npm_downloads`,`upvotes`,`copies`,`views`);--> statement-breakpoint
+CREATE INDEX `idx_servers_premium_status` ON `servers` (`premium_status`,`stripe_subscription_id`);
