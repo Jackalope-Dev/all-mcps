@@ -27,8 +27,21 @@ export async function OPTIONS() {
 }
 
 export async function POST(request: Request) {
+  // A missing or malformed body is the client's fault, not ours: answer 400
+  // instead of letting request.json() throw into the 500 path. Our trackers
+  // always send JSON, so these are bots posting empty bodies, and each one
+  // was logged as a Worker error.
+  let body: any;
   try {
-    const body = (await request.json()) as any;
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: 'Body must be JSON' },
+      { status: 400, headers: { 'Access-Control-Allow-Origin': '*' } },
+    );
+  }
+
+  try {
     const { impressions, sessionHash } = body || {};
 
     if (!Array.isArray(impressions) || impressions.length === 0) {
