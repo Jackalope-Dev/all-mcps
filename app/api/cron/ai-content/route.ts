@@ -481,8 +481,10 @@ export async function POST(req: Request) {
         if (r.server.pass === 'metadata' && 'fields' in r && r.fields) {
           const fields = r.fields;
           const updatePayload: Record<string, unknown> = {};
+          // Fill only, like authType: pricing an owner or admin set outlasts
+          // the model's guess.
           if (fields.pricingModel)
-            updatePayload.pricingModel = fields.pricingModel;
+            updatePayload.pricingModel = sql`COALESCE(${servers.pricingModel}, ${fields.pricingModel})`;
           // Fill only: an auth type set by hand outlasts the model's guess.
           if (fields.authType)
             updatePayload.authType = sql`COALESCE(${servers.authType}, ${fields.authType})`;
@@ -543,10 +545,13 @@ export async function POST(req: Request) {
           if (category && r.server.category === DEFAULT_SUBMIT_CATEGORY) {
             updatePayload.category = category;
           }
-          if (fields?.pricingModel)
-            updatePayload.pricingModel = fields.pricingModel;
-          else if (o.content.pricingModel)
-            updatePayload.pricingModel = o.content.pricingModel;
+          // Fill only: every refresh used to replace pricing an owner had set
+          // (Opus Growth, Dec 2026: "Paid with a 7-day trial" went back to
+          // the model's 'freemium'). People correct it in the dashboard or
+          // admin edit; the model only fills an empty field.
+          const pricingModel = fields?.pricingModel || o.content.pricingModel;
+          if (pricingModel)
+            updatePayload.pricingModel = sql`COALESCE(${servers.pricingModel}, ${pricingModel})`;
           // Fill only, like endpoint discovery: a refresh used to replace a
           // hand-set auth type (Bitpont: 'other', keyless discovery but
           // authorized actions) with the model's 'none' on every rewrite.

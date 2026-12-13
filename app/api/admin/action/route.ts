@@ -735,8 +735,12 @@ export async function POST(req: Request) {
         updates.aiDoc = content.doc;
         updates.aiDocAt = now;
       }
-      if (content.pricingModel) updates.pricingModel = content.pricingModel;
-      if (content.authType) updates.authType = content.authType;
+      // Fill only, as in the ai-content cron: regenerating the copy must not
+      // replace pricing or auth an owner or admin set.
+      if (content.pricingModel && !server.pricingModel)
+        updates.pricingModel = content.pricingModel;
+      if (content.authType && !server.authType)
+        updates.authType = content.authType;
       if (content.license) updates.license = content.license;
       if (content.compatibleClients && content.compatibleClients.length > 0) {
         updates.compatibleClients = JSON.stringify(content.compatibleClients);
