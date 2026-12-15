@@ -53,7 +53,7 @@ export const GATE_COPY: Record<Gate, { label: string; detail: string }> = {
   dedupe_retire: {
     label: 'Duplicate retirement',
     detail:
-      'Retires a listing the weekly sweep finds pointing at exactly the same repo directory as a stronger listing (status removed, 308 to the keeper). In shadow it files a duplicate report instead. Undo restores the listing and stops it being retired again.',
+      'Retires a listing the weekly sweep finds pointing at exactly the same repo directory as a stronger listing, or an identical twin (same name, URL and hosted endpoint): status removed, 308 to the keeper. In shadow it files a duplicate report instead. Undo restores the listing and stops it being retired again.',
   },
 };
 
