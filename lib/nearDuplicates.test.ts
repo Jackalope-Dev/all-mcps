@@ -234,6 +234,81 @@ describe('findDuplicateClusters', () => {
     );
     expect(c2.keeper.id).toBe('old');
   });
+
+  // Overlapping ingest runs inserted these a few seconds apart (Dec 9-10 2026).
+  const twin = (id: string, over: Partial<DedupeRow> = {}) =>
+    row({
+      id,
+      name: 'Mirov',
+      url: 'https://mirov.ai/',
+      remoteEndpointUrl: 'https://mirov.ai/mcp',
+      ...over,
+    });
+
+  it('auto-retires an identical twin with no repo: same name, URL and endpoint', () => {
+    const [c] = findDuplicateClusters(
+      [
+        twin('mirov', { createdAt: new Date('2026-12-09T07:32:20Z') }),
+        twin('mirov-2', {
+          createdAt: new Date('2026-12-09T07:32:17Z'),
+          url: 'https://www.mirov.ai',
+          remoteEndpointUrl: 'https://mirov.ai/mcp/',
+        }),
+      ],
+      NOW,
+    );
+    expect(c.tier).toBe('auto');
+    expect(c.keeper.id).toBe('mirov-2');
+    expect(c.losers.map((l) => l.id)).toEqual(['mirov']);
+  });
+
+  it('sends a same-URL pair to review when the endpoint or name differs, or is missing', () => {
+    const tiers = (b: DedupeRow) =>
+      findDuplicateClusters([twin('mirov'), b], NOW).map((c) => c.tier);
+    expect(
+      tiers(twin('mirov-2', { remoteEndpointUrl: 'https://api.mirov.ai/mcp' })),
+    ).toEqual(['review']);
+    expect(tiers(twin('mirov-2', { name: 'Mirov Search' }))).toEqual([
+      'review',
+    ]);
+    expect(
+      findDuplicateClusters(
+        [
+          twin('mirov', { remoteEndpointUrl: null }),
+          twin('mirov-2', { remoteEndpointUrl: null }),
+        ],
+        NOW,
+      ).map((c) => c.tier),
+    ).toEqual(['review']);
+  });
+
+  it('keeps servers on a shared gateway apart by the query', () => {
+    expect(
+      findDuplicateClusters(
+        [
+          twin('a', {
+            name: 'Actor',
+            url: 'https://apify.com/',
+            remoteEndpointUrl: 'https://mcp.apify.com/?tools=u/one',
+          }),
+          twin('b', {
+            name: 'Actor',
+            url: 'https://apify.com/',
+            remoteEndpointUrl: 'https://mcp.apify.com/?tools=u/two',
+          }),
+        ],
+        NOW,
+      ).map((c) => c.tier),
+    ).toEqual(['review']);
+  });
+
+  it('never auto-retires a claimed twin', () => {
+    const [c] = findDuplicateClusters(
+      [twin('mirov', { views: 50 }), twin('mirov-2', { ownerUserId: 'u1' })],
+      NOW,
+    );
+    expect(c.tier).toBe('review');
+  });
 });
 
 describe('withCanonicalRepo', () => {

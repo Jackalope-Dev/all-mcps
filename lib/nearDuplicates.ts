@@ -10,8 +10,9 @@ import { normalizeNameSiteKey, normalizeUrlKey } from './urlDedup';
  *   - the keeper is the strongest row (active > official > premium >
  *     enriched > traction > oldest);
  *   - AUTO only when every other member points at exactly the same repo
- *     directory as the keeper (same owner/repo and the same subpath);
- *     otherwise REVIEW.
+ *     directory as the keeper (same owner/repo and the same subpath), or is
+ *     its identical twin (same name, URL and hosted endpoint; see
+ *     identicalTwin); otherwise REVIEW.
  *
  * Stricter than the script on purpose, because this runs unattended: the
  * script also auto-merged monorepo subpaths and same-named repos under other
@@ -37,6 +38,8 @@ export type DedupeRow = {
   aiEnrichedAt: Date | number | null;
   ownerUserId: string | null;
   featuredUntil: Date | number | null;
+  /** The hosted endpoint; only the identical-twin rule reads it. */
+  remoteEndpointUrl?: string | null;
 };
 
 /** Sorted, comma-joined member ids of clusters known not to be duplicates. */
@@ -120,6 +123,40 @@ export function withCanonicalRepo(
   const current = canonical.get(`${m[2]}/${repo}`.toLowerCase());
   if (!current) return url;
   return `${m[1]}${current}${m[4]}`;
+}
+
+/** Host (no www), path without trailing slashes, and the query, kept: a
+ * shared gateway tells servers apart by it (mcp.apify.com/?tools=<actor>). */
+function endpointKey(raw: string | null | undefined): string {
+  if (!raw) return '';
+  try {
+    const u = new URL(raw.trim());
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    return `${host}${u.pathname.replace(/\/+$/, '')}${u.search}`;
+  } catch {
+    return '';
+  }
+}
+
+const nameKey = (name: string) =>
+  name.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * Two rows for one server with no repo to compare: the same name, the same
+ * listing URL and the same hosted endpoint. Overlapping ingest runs inserted
+ * ~65 such pairs (mirov / mirov-2) on Dec 9-10 2026; sameRepo can't see them
+ * because their URL is a website, so every pair went to a human as REVIEW.
+ * A shared endpoint alone is not enough: one vendor can host several
+ * servers on a host, and namesakes share names.
+ */
+function identicalTwin(a: DedupeRow, b: DedupeRow): boolean {
+  const ea = endpointKey(a.remoteEndpointUrl);
+  return (
+    ea !== '' &&
+    ea === endpointKey(b.remoteEndpointUrl) &&
+    normalizeUrlKey(a.url) === normalizeUrlKey(b.url) &&
+    nameKey(a.name) === nameKey(b.name)
+  );
 }
 
 function ms(value: Date | number | null): number {
@@ -222,9 +259,9 @@ export function findDuplicateClusters<T extends DedupeRow>(
       (m) => m.id !== keeper.id && m.status !== 'removed',
     );
     if (losers.length === 0) continue;
-    const allSameRepo = members
+    const allSameServer = members
       .filter((m) => m.id !== keeper.id)
-      .every((m) => sameRepo(m.url, keeper.url));
+      .every((m) => sameRepo(m.url, keeper.url) || identicalTwin(m, keeper));
     const someoneAnswersForLoser = losers.some(
       (m) =>
         m.isPremium ||
@@ -232,7 +269,7 @@ export function findDuplicateClusters<T extends DedupeRow>(
         (m.featuredUntil != null && ms(m.featuredUntil) > now.getTime()),
     );
     out.push({
-      tier: allSameRepo && !someoneAnswersForLoser ? 'auto' : 'review',
+      tier: allSameServer && !someoneAnswersForLoser ? 'auto' : 'review',
       keeper,
       losers,
     });

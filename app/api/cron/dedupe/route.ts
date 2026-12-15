@@ -29,7 +29,8 @@ import {
  * an exact repo-URL match, so the same project arriving under another org or
  * a marketing URL slips in as foo, foo-2…
  *
- *   AUTO    every member points at the same repo directory as the keeper.
+ *   AUTO    every member points at the same repo directory as the keeper,
+ *           or is its identical twin (same name, URL and hosted endpoint).
  *           With the 'dedupe_retire' gate live, the others are retired the
  *           way /admin's "merge duplicate" does it (status='removed', 308 to
  *           the keeper when it is active). In shadow (the default) the
@@ -107,6 +108,7 @@ export async function POST(req: Request) {
           aiEnrichedAt: servers.aiEnrichedAt,
           ownerUserId: servers.ownerUserId,
           featuredUntil: servers.featuredUntil,
+          remoteEndpointUrl: servers.remoteEndpointUrl,
           redirectTo: servers.redirectTo,
         })
         .from(servers)
