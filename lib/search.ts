@@ -310,7 +310,42 @@ function tokenizeQuery(query: string): string[] {
  *
  * Every pattern is `[a-z0-9]+`, so it's safe inside `%…%` with no escaping.
  */
-export type SearchPrefilter = { terms: string[][]; fuzzy: string[] };
+export type SearchPrefilter = {
+  terms: string[][];
+  fuzzy: string[];
+  /** The query run together ("AI/ML API" -> "aimlapi"), for the joined-name
+   * match (see joinedNameBonus); null when too short to be specific. */
+  compact: string | null;
+};
+
+/** Shortest run-together query the joined-name match considers. */
+const MIN_COMPACT_QUERY = 5;
+
+/** Lowercase letters and digits only: "AI/ML API" and "AIML API" -> "aimlapi". */
+function compactText(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+function compactQueryKey(tokens: string[]): string | null {
+  const compact = tokens.join('');
+  return compact.length >= MIN_COMPACT_QUERY ? compact : null;
+}
+
+/**
+ * A query that is the listing's name with the spacing or punctuation changed:
+ * "AI/ML API" or "aimlapi" for "AIML API". Neither tokenizes to the name's
+ * words ("ai" + "ml", or one "aimlapi"), so the term match ranked the listing
+ * below anything with "AI", "ML" and "API" as words, or missed it. A run-together
+ * prefix counts too ("aimlapi" for "AIML API MCP").
+ */
+function joinedNameBonus(name: string, fullQuery: string): number {
+  const query = compactText(fullQuery);
+  if (query.length < MIN_COMPACT_QUERY) return 0;
+  const joined = compactText(name);
+  if (joined === query) return 1000;
+  if (joined.startsWith(query)) return 400;
+  return 0;
+}
 
 /** Cap on term groups sent to SQL. Very long queries rarely AND-match anyway. */
 const PREFILTER_MAX_TERMS = 6;
@@ -326,7 +361,11 @@ export function buildSearchPrefilter(query: string): SearchPrefilter {
     fuzzy.add(term.slice(0, 3));
     fuzzy.add(term.slice(-3));
   }
-  return { terms, fuzzy: Array.from(fuzzy) };
+  return {
+    terms,
+    fuzzy: Array.from(fuzzy),
+    compact: tokens.length ? compactQueryKey(tokenizeQuery(query)) : null,
+  };
 }
 
 /** Precompile a query once (word-boundary regexes) so scoring stays cheap per row. */
@@ -388,9 +427,15 @@ export function scoreServerMatch(
   let matched = 0;
 
   // Whole-query phrase bonus on the name.
+  let joinedName = false;
   if (name === fullQuery) score += 1000;
   else if (name.startsWith(fullQuery)) score += 400;
   else if (fullQuery.includes(' ') && name.includes(fullQuery)) score += 200;
+  else {
+    const bonus = joinedNameBonus(name, fullQuery);
+    score += bonus;
+    joinedName = bonus > 0;
+  }
 
   for (const { term, boundary } of terms) {
     let best = 0;
@@ -439,14 +484,15 @@ export function scoreServerMatch(
     if (best === 0) {
       // Strict AND: any unmatched term disqualifies the row. Relaxed (OR) fallback:
       // skip the missing term and let partial matches through, ranked below.
-      if (requireAll) return 0;
+      // The name run together is the whole query, so it needs no single term.
+      if (requireAll && !joinedName) return 0;
       continue;
     }
     matched += 1;
     score += best;
   }
 
-  if (matched === 0) return 0;
+  if (matched === 0 && !joinedName) return 0;
   // In relaxed mode, reward rows that matched more of the query so the closest
   // partial matches still rank first.
   if (!requireAll) score += matched * 8;

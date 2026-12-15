@@ -58,6 +58,7 @@ import {
 import {
   errorText,
   type FtsModePlan,
+  ftsCompactNamePlan,
   ftsFuzzyMatch,
   ftsKeywordPlan,
   isFtsSchemaError,
@@ -1660,6 +1661,33 @@ const FTS_HAYSTACK_SQL = sql.raw(
 );
 
 /** Every inner group must match one of its substrings, over the indexed text. */
+/**
+ * A name column lowercased with the separators names use removed, in SQL: the
+ * recall side of the joined-name match. lib/search.ts compactText strips every
+ * non-alphanumeric character; this strips the common ones, so a name with rarer
+ * punctuation can still miss recall, never the other way round.
+ */
+function compactNameSql(nameCol: string): SQL {
+  let expr = `lower(coalesce(${nameCol}, ''))`;
+  for (const ch of [
+    ' ',
+    '-',
+    '/',
+    '.',
+    '_',
+    ':',
+    '&',
+    '+',
+    ',',
+    '(',
+    ')',
+    "''",
+  ]) {
+    expr = `replace(${expr}, '${ch}', '')`;
+  }
+  return sql.raw(expr);
+}
+
 function ftsLikeGroupsSql(groups: string[][]): SQL[] {
   return groups.map(
     (alts) =>
@@ -1691,12 +1719,19 @@ async function ftsPrefilterCandidates(
       if (p) modePlans.push(p);
     }
   }
+  if (modes.includes('all')) {
+    const joined = ftsCompactNamePlan(plan);
+    if (joined) modePlans.push(joined);
+  }
   if (modePlans.length === 0) return [];
   const nameHits = nameHitsSql(plan, 's.name');
   const categoryFilter = category ? sql` AND s.category = ${category}` : sql``;
   const topMatches = (p: FtsModePlan) => {
     const conds = [
       ...(p.kind === 'match' ? [sql`servers_fts MATCH ${p.match}`] : []),
+      ...(p.kind === 'match' && p.compactNamePrefix
+        ? [sql`${compactNameSql('s.name')} LIKE ${`${p.compactNamePrefix}%`}`]
+        : []),
       ...ftsLikeGroupsSql(p.likeGroups),
     ];
     return sql`
@@ -1735,6 +1770,10 @@ async function likePrefilterCandidates(
   const wheres = modes
     .map((mode) => prefilterWhere(plan, mode))
     .filter((w): w is SQL => w !== null);
+  // The joined-name match (see ftsCompactNamePlan), as on the index path.
+  if (modes.includes('all') && plan.compact) {
+    wheres.push(sql`${compactNameSql('name')} LIKE ${`${plan.compact}%`}`);
+  }
   if (wheres.length === 0) return [];
   const nameHits = nameHitsSql(plan, 'name');
   const haystack = sql.raw(fuzzy ? FUZZY_HAYSTACK_SQL : SEARCH_HAYSTACK_SQL);

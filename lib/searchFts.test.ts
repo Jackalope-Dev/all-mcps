@@ -194,6 +194,21 @@ const ROWS: Row[] = [
     category: '☁️ Cloud',
   },
   {
+    // The brand is written "AI/ML API"; the listing name has no slash.
+    id: 'ai-ml-api',
+    name: 'AIML API',
+    description: 'Official AI/ML API MCP server: models with 0% markup.',
+    category: '🤖 AI',
+  },
+  {
+    // "AI", "ML" and "API" as words: outranked the listing above for "AI/ML API".
+    id: 'ml-api-ai',
+    name: 'ML API for AI agents',
+    description: 'An API for ML models, built for AI agents.',
+    category: '🤖 AI',
+    views: 40,
+  },
+  {
     // Past the 600-char prose clip, which the JS scorer never reads either.
     id: 'long-overview',
     name: 'Long Overview',
@@ -429,6 +444,9 @@ describe('searchActiveServers on the index vs the LIKE scan', () => {
     '(((',
     'AND OR NOT',
     '{name}: pg',
+    'aimlapi',
+    'AI/ML API',
+    'AI-ML-API',
   ];
 
   it.each(PARITY_QUERIES)('%s returns the same results', async (q) => {
@@ -468,6 +486,15 @@ describe('searchActiveServers on the index vs the LIKE scan', () => {
 
   it('returns nothing for an all-punctuation query', async () => {
     expect(await search('!!!', 'fts')).toEqual([]);
+  });
+
+  it('finds a listing by its name run together or split by a slash', async () => {
+    // "aimlapi" is no term in the listing, "AI/ML API" splits into ai + ml + api.
+    for (const q of ['aimlapi', 'AI/ML API', 'aiml api', 'AIML-API']) {
+      expect((await search(q, 'fts'))[0]).toBe('ai-ml-api');
+    }
+    // A run-together prefix of the name counts too.
+    expect(await search('aimlap', 'fts')).toContain('ai-ml-api');
   });
 });
 

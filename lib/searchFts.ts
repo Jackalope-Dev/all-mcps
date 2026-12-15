@@ -47,7 +47,13 @@ const indexable = (alts: string[]) =>
  * - `scan`: no index lookup possible; `likeGroups` alone filter the FTS rows.
  */
 export type FtsModePlan =
-  | { kind: 'match'; match: string; likeGroups: string[][] }
+  | {
+      kind: 'match';
+      match: string;
+      likeGroups: string[][];
+      /** Rows must also have this as the start of their name run together. */
+      compactNamePrefix?: string;
+    }
   | { kind: 'scan'; likeGroups: string[][] };
 
 /** FTS plan for the 'all' (strict AND) and 'any' (relaxed OR) prefilters, or null if nothing can match. */
@@ -71,6 +77,23 @@ export function ftsKeywordPlan(
     kind: 'match',
     match: anchors.map(orOf).join(' AND '),
     likeGroups: rest,
+  };
+}
+
+/**
+ * Recall for the joined-name match (lib/search.ts joinedNameBonus): a query
+ * like "aimlapi" or "AI/ML API" for the listing "AIML API". The run-together
+ * query's first and last trigrams must be in the name, which the index looks
+ * up; the caller then keeps rows whose name, run together, starts with it.
+ */
+export function ftsCompactNamePlan(plan: SearchPrefilter): FtsModePlan | null {
+  const compact = plan.compact;
+  if (!compact || compact.length < MIN_INDEXED_TERM) return null;
+  return {
+    kind: 'match',
+    match: `{name} : (${ftsPhrase(compact.slice(0, 3))} AND ${ftsPhrase(compact.slice(-3))})`,
+    likeGroups: [],
+    compactNamePrefix: compact,
   };
 }
 
