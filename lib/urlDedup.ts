@@ -198,6 +198,33 @@ function listingNameKey(name: string | null | undefined): string {
     .trim();
 }
 
+/**
+ * Marketplaces and hosted MCP gateways that serve many unrelated publishers'
+ * servers from one host: every Apify actor is apify.com/<user>/<actor> with the
+ * endpoint mcp.apify.com/?tools=<actor>. Sharing one of these hosts says
+ * nothing about being the same project (four unrelated Apify actors were each
+ * reported as a duplicate of one YouTube transcript actor, Dec 2026). The URL
+ * key and the name+site key still compare the full path.
+ */
+const MULTI_TENANT_HOSTS = [
+  'apify.com',
+  'smithery.ai',
+  'composio.dev',
+  'pipedream.com',
+  'pipedream.net',
+  'zapier.com',
+  'glama.ai',
+  'mcp.so',
+  'npmjs.com',
+  'pypi.org',
+  'huggingface.co',
+  'rapidapi.com',
+];
+
+function isMultiTenantHost(host: string): boolean {
+  return MULTI_TENANT_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+}
+
 function websiteHost(url: string | null | undefined): string | null {
   if (!url) return null;
   try {
@@ -205,7 +232,8 @@ function websiteHost(url: string | null | undefined): string | null {
     if (
       /(^|\.)github\.com$|(^|\.)github\.io$|(^|\.)gitlab\.com$|(^|\.)bitbucket\.org$/.test(
         host,
-      )
+      ) ||
+      isMultiTenantHost(host)
     ) {
       return null;
     }

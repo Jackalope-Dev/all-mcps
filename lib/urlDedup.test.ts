@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  findNearDuplicateCandidates,
   normalizeNameSiteKey,
   normalizePackageKey,
   normalizeUrlKey,
@@ -80,5 +81,57 @@ describe('normalizeNameSiteKey', () => {
     expect(
       normalizeNameSiteKey('Brain Scanner', 'https://www.brainscanner.dev/'),
     ).toBe('brain scanner|brainscanner.dev');
+  });
+});
+
+describe('findNearDuplicateCandidates', () => {
+  /** A db whose one select returns `rows` (the exact keys are compared in JS). */
+  const dbWith = (rows: object[]) =>
+    ({
+      select: () => ({ from: () => ({ where: async () => rows }) }),
+    }) as never;
+  const row = (id: string, name: string, url: string, websiteUrl = null) => ({
+    id,
+    name,
+    url,
+    description: null,
+    websiteUrl,
+    status: 'active',
+  });
+
+  it('does not match unrelated Apify actors on the shared apify.com host', async () => {
+    // Each of these was reported as a duplicate of the transcript actor.
+    const transcript = row(
+      'youtube-transcript-apify-actor-0-004-per-transcript',
+      'YouTube Transcript (Apify actor, $0.004 per transcript)',
+      'https://apify.com/changefeeds/youtube-transcript-scraper?utm_source=mcp-registry',
+    );
+    for (const url of [
+      'https://apify.com/xdavidt/ats-jobs-monitor',
+      'https://apify.com/xdavidt/academic-paper-search',
+      'https://apify.com/narrative_tahini_zao/ad-creative-safezone-auditor',
+    ]) {
+      await expect(
+        findNearDuplicateCandidates(dbWith([transcript]), {
+          url,
+          name: 'ATS Jobs Monitor',
+        }),
+      ).resolves.toEqual([]);
+    }
+  });
+
+  it('still matches two listings on the same project site', async () => {
+    const existing = row(
+      'launchfilter',
+      'LaunchFilter',
+      'https://launchfilter.com/',
+    );
+    await expect(
+      findNearDuplicateCandidates(dbWith([existing]), {
+        url: 'https://github.com/launchfilter/launchfilter-mcp',
+        name: 'LaunchFilter MCP',
+        websiteUrl: 'https://launchfilter.com/',
+      }),
+    ).resolves.toMatchObject([{ id: 'launchfilter' }]);
   });
 });
