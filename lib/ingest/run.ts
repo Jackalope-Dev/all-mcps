@@ -407,6 +407,20 @@ export async function ingestCandidates(
       isSafeSubmissionUrl(checked.remoteEndpointUrl)
         ? checked.remoteEndpointUrl
         : null;
+    // `existing` was loaded when the run started. A run that overlapped this
+    // one (the run lease in app/api/cron/ingest keeps them apart, unless one
+    // outlives the lease) may have inserted this entry since: on Dec 9-10
+    // 2026 two runs did, a few seconds apart, and left twin listings.
+    const [taken] = await db
+      .select({ id: servers.id })
+      .from(servers)
+      .where(eq(servers.url, checked.url))
+      .limit(1);
+    if (taken) {
+      result.sameProject++;
+      continue;
+    }
+
     const name = listingNameFor(checked);
     const id = await freeListingId(db, name);
 
