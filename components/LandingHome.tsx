@@ -326,9 +326,11 @@ export function LandingHowItWorks() {
           ))}
         </ol>
         <p className="home-how-more">
-          Also: <Link href="/compare">compare servers side by side</Link>,{' '}
-          <Link href="/tools/config-validator">validate a config</Link>, or{' '}
-          <Link href="/clients">set up your client</Link>.
+          Also: <Link href="/best">best-of rankings</Link>,{' '}
+          <Link href="/compare">compare servers side by side</Link>,{' '}
+          <Link href="/tools/config-validator">validate a config</Link>,{' '}
+          <Link href="/clients">set up your client</Link>, or read the{' '}
+          <Link href="/state-of-mcp">State of MCP report</Link>.
         </p>
       </div>
     </section>
@@ -354,7 +356,12 @@ export function LandingTrust({
             </h2>
             <p className="section-sub">
               Every listing is public, exportable, and searchable by the AI
-              assistants you already use.
+              assistants you already use. Explore live ecosystem data in{' '}
+              <Link href="/state-of-mcp">State of MCP</Link> or browse{' '}
+              <Link href="/tested-mcp-servers/cursor">
+                sandbox-tested servers
+              </Link>
+              .
             </p>
           </div>
           <Link href="/trust" className="link-arrow">

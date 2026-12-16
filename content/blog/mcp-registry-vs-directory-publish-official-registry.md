@@ -69,7 +69,7 @@ A directory listing also does things a registry record structurally can't:
 
 - **Ranks for your server's name and category** as a standalone, indexable page, so you show up when someone searches instead of only when they're already browsing a client.
 - **Carries evaluation signals** — freshness, health, categorization, comparisons — that help a human choose, not just discover.
-- **Gives you a [free dofollow backlink](/blog/free-dofollow-backlink-claim-mcp-listing)** to your project site when you claim and verify the listing, which the bare registry record doesn't.
+- **Verifies ownership and lets you embed a [live status badge](/badge-generator)** on your docs or README linking straight to copy-paste client configs.
 - **Lets you tell the story** the `server.json` description has no room for — what problem you solve, who it's for, how you differ from the obvious alternative.
 
 None of that competes with the registry. Publish to the registry so clients can find you; [claim a directory listing](/submit) so humans searching the web can too. If you're building a server from scratch, our [build an MCP server](/build-mcp-server) and [deploy a remote MCP server](/deploy-mcp-server) guides cover the steps that come before either kind of listing.

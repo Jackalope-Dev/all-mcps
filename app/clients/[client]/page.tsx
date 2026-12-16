@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ClientLogo } from '@/components/ClientLogo';
 import { serializeJsonLd } from '@/lib/jsonLd';
+import { TESTED_CLIENTS, testedClientPath } from '@/lib/testedClients';
 import { ClientConfigSection } from '../../../components/clients/ClientConfigSection';
 import { ServerConfigCopyButton } from '../../../components/clients/ServerConfigCopyButton';
 import { FaqSection } from '../../../components/ui/FaqSection';
@@ -94,16 +95,7 @@ export default async function ClientPage({
   const url = `${SITE}/clients/${c.slug}`;
   const heading = `How to Install MCP Servers in ${c.name}`;
 
-  const dedicatedLandingSlug =
-    c.slug === 'claude-desktop'
-      ? 'mcp-for-claude-desktop'
-      : c.slug === 'cursor'
-        ? 'mcp-for-cursor'
-        : c.slug === 'cline'
-          ? 'mcp-for-cline'
-          : c.slug === 'windsurf'
-            ? 'mcp-for-windsurf'
-            : null;
+  const testedClient = TESTED_CLIENTS.find((t) => t.slug === c.slug) ?? null;
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -174,15 +166,20 @@ export default async function ClientPage({
             />
             <h1 className="content-hub-title cl-title">{heading}</h1>
             <p className="content-hub-lede">{c.lead}</p>
-            {dedicatedLandingSlug ? (
+            {testedClient ? (
               <Link
-                href={`/${dedicatedLandingSlug}`}
+                href={testedClientPath(testedClient.slug)}
                 className="link-arrow cl-head-link"
               >
-                Browse {c.name} servers directory{' '}
+                See sandbox-tested servers for {c.name}{' '}
                 <ArrowRight size={14} aria-hidden="true" />
               </Link>
-            ) : null}
+            ) : (
+              <Link href="/browse" className="link-arrow cl-head-link">
+                Browse all compatible MCP servers{' '}
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            )}
           </header>
 
           <section className="cl-setup" aria-labelledby="setup-steps">
@@ -214,12 +211,19 @@ export default async function ClientPage({
               <h2 id="popular-servers" className="content-section-title">
                 Popular MCP servers to try in {c.name}
               </h2>
-              {dedicatedLandingSlug ? (
-                <Link href={`/${dedicatedLandingSlug}`} className="link-arrow">
-                  View all compatible servers{' '}
+              {testedClient ? (
+                <Link
+                  href={testedClientPath(testedClient.slug)}
+                  className="link-arrow"
+                >
+                  Sandbox-tested {c.name} servers{' '}
                   <ArrowRight size={14} aria-hidden="true" />
                 </Link>
-              ) : null}
+              ) : (
+                <Link href="/browse" className="link-arrow">
+                  Browse all servers <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              )}
             </div>
             <p className="freshness-note">
               Ranked by views, installs and upvotes on AllMCPs, refreshed

@@ -15,4 +15,7 @@ export const BLOG_REDIRECTS: Record<string, string> = {
   // ~1,000 impressions at position ~60 vs ~370 at ~82, neither clicked); its
   // breakdown now lives in that page's guidance.
   '/blog/mcp-servers-for-seo-automation': '/best/seo',
+  // Retired the Aug 2026 post pitching reciprocal dofollow links (Dec 2026);
+  // maintainers looking for directory badges land on /badge-generator.
+  '/blog/free-dofollow-backlink-claim-mcp-listing': '/badge-generator',
 };

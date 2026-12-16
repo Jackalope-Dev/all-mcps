@@ -108,9 +108,9 @@ If two servers tie, prefer the one with clearer docs and a verified listing — 
 If you ship an MCP server:
 
 - Submit free at [allmcps.com/submit](/submit)
-- Claim the listing and verify your website ([free dofollow path](/blog/free-dofollow-backlink-claim-mcp-listing))
+- Claim the listing and verify your website ownership
 - Keep install instructions copy-pasteable
-- Add the AllMCPs badge so reciprocal verification can stay green
+- Add an [AllMCPs status badge](/badge-generator) to your README or docs so users can inspect live health and install configs
 
 Better packaging does not just help you rank — it helps agents and humans pick you over a vague alternative.
 

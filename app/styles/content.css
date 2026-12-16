@@ -2041,50 +2041,8 @@ a.content-tag:hover {
   border-radius: var(--radius-lg);
 }
 
-/* /mcp-for-<client> landings (components/clients/ClientLanding.tsx) */
-.cl-head-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1.5rem;
-}
-
-.cl-quick {
-  padding: 1.35rem;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  background: var(--surface-1);
-}
-
-.cl-quick .cl-label {
-  margin: 0 0 0.6rem;
-}
-
-.cl-quick-q {
-  margin: 0 0 0.5rem;
-  font-size: 1.125rem;
-  font-weight: 650;
-  letter-spacing: -0.015em;
-  color: var(--text-primary);
-}
-
-.cl-quick-a {
-  margin: 0;
-  line-height: 1.7;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.cl-landing-note {
-  margin: 1.25rem 0 0;
-  font-size: 0.9375rem;
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
 /* Kept above the (0,2,1) State of MCP / API link rules so specificity only
    ascends through the file; no rule in between touches these links. */
-.cl-landing-note a,
 .cl-section .content-empty a {
   color: var(--text-primary);
   text-decoration: underline;

@@ -190,8 +190,8 @@ export default function McpTroubleshootingPage() {
             Desktop, Cursor, Claude Code, Windsurf, Cline, and other MCP hosts.
             Prefer a clean install first? See the{' '}
             <Link href="/guide">setup guide</Link> or client pages for{' '}
-            <Link href="/mcp-for-cursor">Cursor</Link> and{' '}
-            <Link href="/mcp-for-claude-desktop">Claude Desktop</Link>.
+            <Link href="/clients/cursor">Cursor</Link> and{' '}
+            <Link href="/clients/claude-desktop">Claude Desktop</Link>.
           </>
         }
         toc={tocItems}

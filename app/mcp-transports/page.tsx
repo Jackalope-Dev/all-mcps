@@ -217,9 +217,9 @@ export default function MCPTransportsPage() {
           With stdio, the client launches your server as a subprocess and talks
           to it over standard input and output. There is no port, no URL, and no
           network exposure at all. This is what the config blocks in{' '}
-          <Link href="/mcp-for-claude-desktop">Claude Desktop</Link>,{' '}
-          <Link href="/mcp-for-cursor">Cursor</Link>, and{' '}
-          <Link href="/mcp-for-windsurf">Windsurf</Link> describe when they
+          <Link href="/clients/claude-desktop">Claude Desktop</Link>,{' '}
+          <Link href="/clients/cursor">Cursor</Link>, and{' '}
+          <Link href="/clients/windsurf">Windsurf</Link> describe when they
           specify a <code>command</code> and <code>args</code>:
         </p>
         <CopyBlock

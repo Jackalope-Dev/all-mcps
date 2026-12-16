@@ -39,6 +39,7 @@ import {
   getSiteStats,
   sandboxSummary,
 } from '../../lib/siteStats';
+import { TESTED_CLIENTS, testedClientPath } from '../../lib/testedClients';
 import '../styles/account.css';
 
 // Callers we operate ourselves — their labels link out to the product.
@@ -922,6 +923,35 @@ export default async function TrustPage() {
                     {stats.stdioVerifyStats.avgDurationMs > 0
                       ? ` (avg time to a clean start: ${(stats.stdioVerifyStats.avgDurationMs / 1000).toFixed(1)}s)`
                       : ''}
+                    . Browse the verified lists for{' '}
+                    {TESTED_CLIENTS.map((tc, i) => (
+                      <span key={tc.slug}>
+                        {i > 0
+                          ? i === TESTED_CLIENTS.length - 1
+                            ? ', and '
+                            : ', '
+                          : ''}
+                        <Link
+                          href={testedClientPath(tc.slug)}
+                          style={{
+                            color: 'var(--text-primary)',
+                            textDecoration: 'underline',
+                          }}
+                        >
+                          {tc.name}
+                        </Link>
+                      </span>
+                    ))}
+                    , or see ecosystem trends in the{' '}
+                    <Link
+                      href="/state-of-mcp"
+                      style={{
+                        color: 'var(--text-primary)',
+                        textDecoration: 'underline',
+                      }}
+                    >
+                      State of MCP report
+                    </Link>
                     .
                   </div>
                 </div>

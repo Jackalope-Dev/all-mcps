@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { BadgeMarquee } from './BadgeMarquee';
 import { BrandLogo } from './BrandLogo';
 import { FooterNavSection } from './FooterNavSection';
 import { NewsletterSignupForm } from './forms/NewsletterSignupForm';
@@ -39,7 +38,9 @@ const COLUMNS: { heading: string; ariaLabel: string; links: FooterLink[] }[] = [
       { href: '/what-is-mcp', label: 'What is MCP?' },
       { href: '/find-mcp-servers', label: 'Find MCP servers' },
       { href: '/smithery-alternatives', label: 'Smithery alternatives' },
-      { href: '/tested-mcp-servers/windsurf', label: 'Sandbox-tested servers' },
+      { href: '/glama-alternatives', label: 'Glama alternatives' },
+      { href: '/pulsemcp-alternatives', label: 'PulseMCP alternatives' },
+      { href: '/tested-mcp-servers/cursor', label: 'Sandbox-tested servers' },
       { href: '/guide', label: 'Install guide' },
       { href: '/build-mcp-server', label: 'Build an MCP server' },
       { href: '/deploy-mcp-server', label: 'Deploy an MCP server' },
@@ -110,8 +111,7 @@ function FooterLinkItem({ link }: { link: FooterLink }) {
 
 /**
  * Site footer: newsletter band, brand + four link columns (accordions on
- * mobile via FooterNavSection), the reciprocal "featured on" badges, and a
- * legal/status bar.
+ * mobile via FooterNavSection), and a legal/status bar.
  */
 export function SiteFooter() {
   return (
@@ -176,8 +176,6 @@ export function SiteFooter() {
             </FooterNavSection>
           ))}
         </div>
-
-        <BadgeMarquee />
 
         <div className="footer-bottom">
           <span>

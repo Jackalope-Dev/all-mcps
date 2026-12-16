@@ -10,6 +10,7 @@ import { categoryHueClass } from '@/lib/categories';
 import { getEcosystemStats } from '@/lib/ecosystemStats';
 import { serializeJsonLd } from '@/lib/jsonLd';
 import type { Hue } from '@/lib/palette';
+import { TESTED_CLIENTS, testedClientPath } from '@/lib/testedClients';
 import {
   BarList,
   ColumnChart,
@@ -550,7 +551,20 @@ export default async function StateOfMcpPage() {
             </a>{' '}
             for each server&apos;s install package and count any version, not
             necessarily the current one. See{' '}
-            <Link href="/mcp-security">MCP security best practices</Link>.
+            <Link href="/mcp-security">MCP security best practices</Link>, the{' '}
+            <Link href="/trust">live trust &amp; sandbox dashboard</Link>, or
+            sandbox-tested server lists for{' '}
+            {TESTED_CLIENTS.map((tc, i) => (
+              <span key={tc.slug}>
+                {i > 0
+                  ? i === TESTED_CLIENTS.length - 1
+                    ? ', and '
+                    : ', '
+                  : ''}
+                <Link href={testedClientPath(tc.slug)}>{tc.name}</Link>
+              </span>
+            ))}
+            .
           </p>
         </Section>
 

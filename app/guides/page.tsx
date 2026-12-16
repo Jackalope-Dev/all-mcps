@@ -26,6 +26,7 @@ import {
 } from '@/components/content/guideCatalog';
 import { TopicFilter } from '@/components/content/TopicFilter';
 import { serializeJsonLd } from '@/lib/jsonLd';
+import { TESTED_CLIENTS, testedClientPath } from '@/lib/testedClients';
 
 export const metadata: Metadata = {
   title: 'Model Context Protocol Guides & Tutorials',
@@ -232,6 +233,29 @@ export default function GuidesLandingPage() {
                   <Link href={item.href} className="content-related-card">
                     <strong>{item.title}</strong>
                     <span>{item.description}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section
+            aria-labelledby="sandbox-tested-lists"
+            className="guides-deep"
+          >
+            <h2 id="sandbox-tested-lists" className="content-section-title">
+              Sandbox-tested server lists by client
+            </h2>
+            <p className="guides-deep-lede">
+              Skip broken packages: each list contains MCP servers that
+              installed, started, and answered <code>tools/list</code> in our
+              sandbox, formatted for your client.
+            </p>
+            <ul className="cl-others">
+              {TESTED_CLIENTS.map((tc) => (
+                <li key={tc.slug}>
+                  <Link href={testedClientPath(tc.slug)} className="chip">
+                    Tested for {tc.name}
                   </Link>
                 </li>
               ))}

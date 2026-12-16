@@ -126,7 +126,7 @@ const STATIC_PAGES: CommandItem[] = [
     subtitle: 'How to install MCP servers into Claude Desktop',
     category: 'Guide',
     categoryType: 'page',
-    url: '/mcp-for-claude-desktop',
+    url: '/clients/claude-desktop',
     icon: guide,
   },
   {
@@ -135,7 +135,7 @@ const STATIC_PAGES: CommandItem[] = [
     subtitle: 'How to install MCP servers into Cursor IDE',
     category: 'Guide',
     categoryType: 'page',
-    url: '/mcp-for-cursor',
+    url: '/clients/cursor',
     icon: guide,
   },
   {
@@ -144,7 +144,7 @@ const STATIC_PAGES: CommandItem[] = [
     subtitle: 'How to install MCP servers into Windsurf IDE',
     category: 'Guide',
     categoryType: 'page',
-    url: '/mcp-for-windsurf',
+    url: '/clients/windsurf',
     icon: guide,
   },
   {
@@ -153,7 +153,7 @@ const STATIC_PAGES: CommandItem[] = [
     subtitle: 'How to install MCP servers into the Cline extension',
     category: 'Guide',
     categoryType: 'page',
-    url: '/mcp-for-cline',
+    url: '/clients/cline',
     icon: guide,
   },
   {

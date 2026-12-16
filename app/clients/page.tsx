@@ -6,6 +6,7 @@ import { ClientLogo } from '@/components/ClientLogo';
 import { TopicFilter } from '@/components/content/TopicFilter';
 import { MCP_CLIENTS } from '@/lib/clients';
 import { serializeJsonLd } from '@/lib/jsonLd';
+import { TESTED_CLIENTS, testedClientPath } from '@/lib/testedClients';
 
 const SITE = 'https://allmcps.com';
 
@@ -142,6 +143,29 @@ export default function ClientsIndexPage() {
             ))}
           </ul>
         </TopicFilter>
+
+        <section
+          className="cl-section cl-narrow"
+          aria-labelledby="sandbox-tested-clients"
+        >
+          <h2 id="sandbox-tested-clients" className="content-section-title">
+            Sandbox-tested MCP servers by client
+          </h2>
+          <p className="freshness-note">
+            Every server on these lists installed, started, and answered{' '}
+            <code>tools/list</code> in our isolated sandbox, paired with
+            copy-paste config snippets for each client.
+          </p>
+          <ul className="cl-others">
+            {TESTED_CLIENTS.map((tc) => (
+              <li key={tc.slug}>
+                <Link href={testedClientPath(tc.slug)} className="chip">
+                  Tested for {tc.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </main>
   );

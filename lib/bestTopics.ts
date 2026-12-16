@@ -48,6 +48,11 @@ export type BestTopic = {
    * engines instead of leaving two pages to silently split relevance signals.
    */
   relatedTopicSlugs?: string[];
+  /**
+   * Optional deep-dive editorial guide paired with this ranked hub so users
+   * and crawlers see a clear hub ↔ tutorial hierarchy instead of split intent.
+   */
+  guideLink?: { href: string; label: string; description: string };
 };
 
 export const CATEGORY_TOPICS: BestTopic[] = [
@@ -145,6 +150,12 @@ export const CATEGORY_TOPICS: BestTopic[] = [
         a: 'Yes — several servers integrate with vaults and secret stores so agents can reference secrets without exposing raw values in prompts.',
       },
     ],
+    guideLink: {
+      href: '/mcp-security',
+      label: 'Read the MCP security best practices guide',
+      description:
+        'Prompt injection defenses, OAuth scoping, and what to audit before granting tool access.',
+    },
   },
   {
     slug: 'browser-automation',
@@ -171,6 +182,12 @@ export const CATEGORY_TOPICS: BestTopic[] = [
         a: 'Yes, if you provide credentials — but treat that access carefully and prefer scoped or throwaway accounts for automation.',
       },
     ],
+    guideLink: {
+      href: '/blog/mcp-browser-automation-playwright-puppeteer-guide',
+      label: 'Read the MCP browser automation guide',
+      description:
+        'Playwright vs. Puppeteer vs. Chrome DevTools MCP trade-offs, selectors, and headless setup.',
+    },
   },
   {
     slug: 'communication',
@@ -822,6 +839,12 @@ export const KEYWORD_TOPICS: BestTopic[] = [
         a: 'Docker access is powerful, so scope it carefully: prefer a dedicated host or socket, avoid production, and review the server’s available tools first.',
       },
     ],
+    guideLink: {
+      href: '/deploy-mcp-server',
+      label: 'Read the remote MCP deployment guide',
+      description:
+        'Containerizing, securing, and hosting MCP servers in production.',
+    },
   },
   {
     slug: 'kubernetes',
@@ -1097,6 +1120,12 @@ export const KEYWORD_TOPICS: BestTopic[] = [
       },
     ],
     relatedTopicSlugs: ['marketing'],
+    guideLink: {
+      href: '/mcp-for-seo',
+      label: 'Read the MCP for SEO & AEO automation guide',
+      description:
+        'Full Claude and Cursor config blueprints, GSC/IndexNow workflows, and five ready-to-use agent prompts.',
+    },
   },
   {
     slug: 'figma',

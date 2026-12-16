@@ -37,11 +37,11 @@ const POPULAR_QUERIES = [
 ];
 
 const CLIENTS = [
-  { href: '/mcp-for-claude-desktop', label: 'Claude', slug: 'claude-desktop' },
-  { href: '/mcp-for-cursor', label: 'Cursor', slug: 'cursor' },
-  { href: '/mcp-for-windsurf', label: 'Windsurf', slug: 'windsurf' },
+  { href: '/clients/claude-desktop', label: 'Claude', slug: 'claude-desktop' },
+  { href: '/clients/cursor', label: 'Cursor', slug: 'cursor' },
+  { href: '/clients/windsurf', label: 'Windsurf', slug: 'windsurf' },
   { href: '/clients/vs-code', label: 'VS Code', slug: 'vs-code' },
-  { href: '/mcp-for-cline', label: 'Cline', slug: 'cline' },
+  { href: '/clients/cline', label: 'Cline', slug: 'cline' },
 ] as const;
 
 /**

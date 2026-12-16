@@ -414,6 +414,15 @@ export default async function BestTopicPage({
                   copy-paste.
                 </p>
               )}
+              {t.guideLink ? (
+                <p>
+                  <Link href={t.guideLink.href} className="link-arrow">
+                    {t.guideLink.label}{' '}
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </Link>{' '}
+                  — {t.guideLink.description}
+                </p>
+              ) : null}
             </div>
           </section>
 
