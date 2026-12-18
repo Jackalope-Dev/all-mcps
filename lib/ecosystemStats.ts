@@ -1,4 +1,5 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { swrEdgeCache } from './edgeCache';
 import { servableSql } from './servability';
 
 /**
@@ -9,8 +10,8 @@ import { servableSql } from './servability';
  * Every figure is computed live from servable listings (lib/servability.ts,
  * the set browse and search serve) — nothing hand-entered —
  * and the page states the method next to each number. One D1 batch of GROUP BY
- * queries (~20k rows scanned), cached per isolate for CACHE_TTL_MS so crawler
- * traffic doesn't turn into repeated full scans.
+ * queries (full scans of the servable catalog), cached per colo and in R2
+ * (ECOSYSTEM_STATS_CACHE) so crawler traffic doesn't turn into repeated scans.
  */
 
 export type Bucket = { label: string; count: number };
@@ -36,8 +37,23 @@ export type EcosystemStats = {
   vulnCriticalOrHigh: number;
 };
 
-const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-let cache: { at: number; stats: EcosystemStats } | null = null;
+/**
+ * Kept stale-while-revalidate per colo and globally in R2 (lib/edgeCache.ts),
+ * not per isolate. The batch below is eleven full scans run back to back on
+ * D1 (the compatible_clients json_each alone read ~575k rows and took ~7.7s);
+ * with a per-isolate cache every cold isolate serving /state-of-mcp or its
+ * share card re-ran it, ~48 times a day on Dec 17 2026, and each run tipped
+ * D1 into "overloaded, too many resources consumed within a 10 second window"
+ * for every other request (listing pages, search, sitemaps). Now one run per
+ * refresh window serves every colo, and a failed refresh keeps the last copy.
+ */
+const ECOSYSTEM_STATS_CACHE_KEY = 'ecosystem-stats/v1';
+const ECOSYSTEM_STATS_CACHE = {
+  freshMs: 6 * 60 * 60 * 1000,
+  maxAgeSeconds: 7 * 24 * 60 * 60,
+  // generatedAt stays an ISO string: the page and card slice it.
+  rawDates: true,
+};
 
 // The headline listing count on the page comes from getCatalogCount
 // (lib/catalogCount.ts); these breakdowns cover the same servable set.
@@ -52,9 +68,16 @@ function buckets(rows: Row[], labelKey = 'k', countKey = 'c'): Bucket[] {
   }));
 }
 
-export async function getEcosystemStats(): Promise<EcosystemStats | null> {
-  if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.stats;
+export function getEcosystemStats(): Promise<EcosystemStats | null> {
+  return swrEdgeCache(
+    ECOSYSTEM_STATS_CACHE_KEY,
+    ECOSYSTEM_STATS_CACHE,
+    queryEcosystemStats,
+  );
+}
 
+/** The live aggregates, or null when D1 is missing, failing or empty (never cached). */
+async function queryEcosystemStats(): Promise<EcosystemStats | null> {
   let db: D1Database | undefined;
   try {
     db = (await getCloudflareContext()).env?.DB;
@@ -160,8 +183,7 @@ export async function getEcosystemStats(): Promise<EcosystemStats | null> {
       ),
       clients: buckets(rows(10)),
     };
-    if (stats.total > 0) cache = { at: Date.now(), stats };
-    return stats;
+    return stats.total > 0 ? stats : null;
   } catch (error) {
     console.error('[ecosystemStats] query failed', error);
     return null;

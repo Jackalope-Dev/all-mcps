@@ -14,6 +14,7 @@ import {
   iterateActiveServersLight,
   type LightServer,
   type Server,
+  snapshotActiveServersLight,
 } from './servers';
 import { tagBySlug, vocabularyTags } from './tagVocabulary';
 
@@ -125,7 +126,10 @@ const TAG_INDEX_IDS_CAP = TAG_MAX_PAGES * HUB_PAGE_SIZE;
 const TAG_INDEX_CACHE_KEY = 'tag-index/v4';
 const TAG_INDEX_CACHE = {
   freshMs: 60 * 60 * 1000,
-  maxAgeSeconds: 24 * 60 * 60,
+  // A week, not a day: a run of failed reloads (D1 overloaded) should keep
+  // serving the last index, not leave colos with no copy, where every tag
+  // page waits on its own full walk.
+  maxAgeSeconds: 7 * 24 * 60 * 60,
 };
 
 type TagAccumulator = {
@@ -207,7 +211,10 @@ const getTagIndex = cache(async function getTagIndex(): Promise<TagIndex> {
       }
     },
   );
-  return cached ?? buildTagIndex(iterateActiveServersLight());
+  // No copy anywhere and the D1 walk failed: the snapshot, not a second D1
+  // walk. Walking again here doubled the scans (~17 reads each) exactly while
+  // D1 was answering "overloaded" (~100 failed builds on Dec 17 2026).
+  return cached ?? buildTagIndex(snapshotActiveServersLight());
 });
 
 function lookupTag(index: TagIndex, slug: string): TagIndexEntry | null {

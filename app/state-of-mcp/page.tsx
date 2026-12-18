@@ -24,7 +24,7 @@ import { ShareBar, ShareStat } from './ShareControls';
 
 // Live D1 aggregates — same reason as /trust: D1 is unreachable at build, so
 // an ISR prerender would bake in an empty snapshot. lib/ecosystemStats caches
-// the result per isolate, so dynamic rendering doesn't mean a scan per hit.
+// the result per colo and in R2, so dynamic rendering doesn't mean a scan per hit.
 export const dynamic = 'force-dynamic';
 
 const PAGE_URL = 'https://allmcps.com/state-of-mcp';

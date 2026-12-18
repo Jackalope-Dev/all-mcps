@@ -5,11 +5,11 @@
 
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
-import { unstable_cache } from 'next/cache';
 import serversData from '../data/mcp-servers.json';
 import { servers as serversTable } from '../db/schema';
 import { INDEXABLE_COMPARE_PAIRS } from './comparePairs';
 import { errorMessage } from './d1Retry';
+import { swrEdgeCache } from './edgeCache';
 import { isListingIndexable } from './listingIndexability';
 
 /**
@@ -256,9 +256,9 @@ const SITEMAP_PAGE_SIZE = 2000;
 /**
  * Everything the sitemap routes need from the catalog, folded down while it is
  * scanned so no request ever holds every listing row at once. Holding the full
- * ~32k-row catalog (plus its unstable_cache copy and the rendered XML) is what
+ * ~32k-row catalog (plus its cached copy and the rendered XML) is what
  * pushed /sitemap/core.xml and /sitemap/listings.xml over the Worker memory
- * limit. Plain JSON so unstable_cache can store it.
+ * limit. Plain JSON so it can be cached.
  */
 export type SitemapSummary = {
   /** Newest listingLastMod (epoch ms) per raw category value ('' when unset). */
@@ -383,26 +383,45 @@ async function fetchSitemapSummaryFromD1(): Promise<SitemapSummary | null> {
 class SitemapSummaryUnavailable extends Error {}
 
 /**
+ * The folded scan, stale-while-revalidate per colo and globally in R2.
+ * Fresh for an hour; an older copy (up to a week) is served at once while one
+ * background rescan per isolate per minute refreshes it.
+ */
+const SITEMAP_SUMMARY_CACHE_KEY = 'sitemap-summary/v4';
+const SITEMAP_SUMMARY_CACHE = {
+  freshMs: SITEMAP_CACHE_SECONDS * 1000,
+  maxAgeSeconds: 7 * 24 * 60 * 60,
+  // lastmod values are strings the sitemap prints as is.
+  rawDates: true,
+};
+
+/**
  * Caches the folded D1 scan rather than the rendered sitemap. The routes are
  * `force-dynamic` on purpose: an ISR sitemap gets prerendered at build time,
  * when there's no D1 binding, which froze a fallback-shaped sitemap into the
  * cache for a full revalidate window on every deploy. Caching here keeps that
- * from costing a catalog scan per crawl hit — the catalog is read at most once
- * an hour and every other request reuses the (small) summary.
+ * from costing a catalog scan per crawl hit.
+ *
+ * This used to be Next's unstable_cache. Once its hour was up, every isolate
+ * that served a sitemap revalidated it in the background, and a revalidation
+ * that failed (D1 overloaded) left the entry stale, so the next hit in each
+ * isolate started another 16-page scan. On Dec 17 2026 that was ~115 full
+ * scans in a day (1,837 pages at ~170ms of D1 time each) for a summary meant
+ * to be read once an hour, and ~150 of them failed part way, adding load to
+ * the very overload they failed on. swrEdgeCache shares one fresh copy across
+ * colos through R2 and throttles background reloads per isolate.
  */
-const getCachedSitemapSummaryFromD1 = unstable_cache(
-  // unstable_cache stores whatever resolves, null included: one failed scan
-  // during a D1 reset was cached for the full hour, and every sitemap hit in
-  // that hour fell through to an uncached ~32k-row scan (3-6s wall, up to
-  // ~1.8s CPU each) on the already struggling D1. Throwing skips the write.
-  async () => {
-    const summary = await fetchSitemapSummaryFromD1();
-    if (!summary) throw new SitemapSummaryUnavailable();
-    return summary;
-  },
-  ['sitemap-summary-v3'],
-  { revalidate: SITEMAP_CACHE_SECONDS },
-);
+async function getCachedSitemapSummaryFromD1(): Promise<SitemapSummary> {
+  const summary = await swrEdgeCache(
+    SITEMAP_SUMMARY_CACHE_KEY,
+    SITEMAP_SUMMARY_CACHE,
+    fetchSitemapSummaryFromD1,
+  );
+  // Only a cold load (no copy anywhere) can fail here: a stale copy is
+  // returned while its reload runs in the background.
+  if (!summary) throw new SitemapSummaryUnavailable();
+  return summary;
+}
 
 /**
  * After a failed scan, this isolate serves the last good summary for a while.
