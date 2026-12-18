@@ -41,6 +41,21 @@ export function reviveDates(_key: string, value: unknown): unknown {
 
 type SwrEntry<T> = { data: T; timestamp: number };
 
+type SwrOptions = {
+  freshMs: number;
+  maxAgeSeconds: number;
+  /**
+   * Parse the cached JSON as is, without turning ISO timestamps back into
+   * Dates: for values whose date fields stay strings (sitemap lastmods, a
+   * generatedAt the page slices).
+   */
+  rawDates?: boolean;
+};
+
+function reviverFor(opts: { rawDates?: boolean }) {
+  return opts.rawDates ? undefined : reviveDates;
+}
+
 /** A background refresh not done by then may be retried (a canceled one never settles). */
 const SWR_REFRESH_RETRY_MS = 60 * 1000;
 const swrRefreshStartedAt = new Map<string, number>();
@@ -71,17 +86,17 @@ async function sharedBucket(): Promise<R2Bucket | null> {
 /** This colo's copy, else the global one (which then seeds this colo). */
 async function readSwrEntry<T>(
   key: string,
-  maxAgeSeconds: number,
+  opts: SwrOptions,
 ): Promise<(SwrEntry<T> & { shared?: boolean }) | null> {
-  const local = await readEdgeCache<SwrEntry<T>>(key, reviveDates);
+  const local = await readEdgeCache<SwrEntry<T>>(key, reviverFor(opts));
   if (local) return local;
   try {
     const obj = await (await sharedBucket())?.get(SHARED_PREFIX + key);
     if (!obj) return null;
-    const entry = JSON.parse(await obj.text(), reviveDates) as SwrEntry<T>;
+    const entry = JSON.parse(await obj.text(), reviverFor(opts)) as SwrEntry<T>;
     const ageSeconds = (Date.now() - entry.timestamp) / 1000;
-    if (ageSeconds >= maxAgeSeconds) return null;
-    await writeEdgeCache(key, entry, maxAgeSeconds - ageSeconds);
+    if (ageSeconds >= opts.maxAgeSeconds) return null;
+    await writeEdgeCache(key, entry, opts.maxAgeSeconds - ageSeconds);
     return { ...entry, shared: true };
   } catch {
     return null;
@@ -105,10 +120,10 @@ async function readSwrEntry<T>(
  */
 export async function swrEdgeCache<T>(
   key: string,
-  opts: { freshMs: number; maxAgeSeconds: number },
+  opts: SwrOptions,
   load: (stale: T | null) => Promise<T | null>,
 ): Promise<T | null> {
-  const entry = await readSwrEntry<T>(key, opts.maxAgeSeconds);
+  const entry = await readSwrEntry<T>(key, opts);
   if (entry) {
     if (Date.now() - entry.timestamp < opts.freshMs) return entry.data;
     const shared = entry.shared ? null : await freshSharedEntry<T>(key, opts);
@@ -149,12 +164,12 @@ async function loadAndStore<T>(
  */
 async function freshSharedEntry<T>(
   key: string,
-  opts: { freshMs: number; maxAgeSeconds: number },
+  opts: SwrOptions,
 ): Promise<SwrEntry<T> | null> {
   try {
     const obj = await (await sharedBucket())?.get(SHARED_PREFIX + key);
     if (!obj) return null;
-    const entry = JSON.parse(await obj.text(), reviveDates) as SwrEntry<T>;
+    const entry = JSON.parse(await obj.text(), reviverFor(opts)) as SwrEntry<T>;
     const ageMs = Date.now() - entry.timestamp;
     if (!(ageMs < opts.freshMs)) return null;
     await writeEdgeCache(key, entry, opts.maxAgeSeconds - ageMs / 1000);
@@ -166,7 +181,7 @@ async function freshSharedEntry<T>(
 
 async function refreshInBackground<T>(
   key: string,
-  opts: { freshMs: number; maxAgeSeconds: number },
+  opts: SwrOptions,
   load: () => Promise<T | null>,
 ): Promise<void> {
   if (Date.now() - (swrRefreshStartedAt.get(key) ?? 0) < SWR_REFRESH_RETRY_MS) {

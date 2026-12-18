@@ -60,6 +60,29 @@ describe('swrEdgeCache', () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it('revives ISO dates by default and keeps them strings with rawDates', async () => {
+    const iso = '2026-11-10T00:00:00Z';
+    await swrEdgeCache('k-dates', OPTS, async () => ({ at: iso }));
+    const revived = await swrEdgeCache<{ at: unknown }>(
+      'k-dates',
+      OPTS,
+      async () => null,
+    );
+    expect(revived?.at).toBeInstanceOf(Date);
+
+    await swrEdgeCache('k-raw', { ...OPTS, rawDates: true }, async () => ({
+      at: iso,
+    }));
+    // A colo miss read back from R2 parses the same way.
+    store.clear();
+    const raw = await swrEdgeCache<{ at: unknown }>(
+      'k-raw',
+      { ...OPTS, rawDates: true },
+      async () => null,
+    );
+    expect(raw?.at).toBe(iso);
+  });
+
   it('serves a stale copy instead of waiting on the load', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-15T00:00:00Z'));

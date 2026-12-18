@@ -690,6 +690,17 @@ export async function* iterateActiveServersLight(
 }
 
 /**
+ * The bundled snapshot in iterateActiveServersLight's shape, without trying
+ * D1: for callers whose D1 walk just failed, where a second walk would only
+ * add load to a database that is already rejecting work.
+ */
+export async function* snapshotActiveServersLight(): AsyncGenerator<
+  LightServer[]
+> {
+  yield snapshotLightServers();
+}
+
+/**
  * Newest N active listings with full detail (tools, AI content, install
  * hints) — sorted and capped at the DB level so we never have to pull and
  * parse the entire catalog in the Worker just to keep the first 48.

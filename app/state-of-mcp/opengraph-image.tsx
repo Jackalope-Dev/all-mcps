@@ -5,7 +5,7 @@ import { getEcosystemStats } from '@/lib/ecosystemStats';
 // Share card with the live headline numbers — the thing that makes a link to
 // this page worth clicking in a feed. Rendered per request (D1 isn't reachable
 // at build; a static card would bake in the empty fallback). getEcosystemStats
-// caches per isolate, and social crawlers fetch a card rarely.
+// is cached per colo and in R2, and social crawlers fetch a card rarely.
 export const dynamic = 'force-dynamic';
 
 export const alt =
