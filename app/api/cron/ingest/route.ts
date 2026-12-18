@@ -76,10 +76,12 @@ type Source = (typeof SOURCES)[number];
 
 export async function POST(req: Request) {
   const startedAt = Date.now();
+  let authorized = false;
   try {
     if (!(await isCronAuthorized(req))) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
+    authorized = true;
     const params = new URL(req.url).searchParams;
     const source = (params.get('source') ?? 'registry') as Source;
     if (!SOURCES.includes(source)) {
@@ -117,12 +119,22 @@ export async function POST(req: Request) {
   } catch (error) {
     // Workers Logs drops a Drizzle error's message; the cause names what D1 said.
     const cause = (error as { cause?: unknown })?.cause;
-    console.error(
-      '[ingest] failed:',
+    const detail = [
       error instanceof Error ? error.message.slice(0, 300) : String(error),
-      cause instanceof Error ? `cause: ${cause.message}` : '',
+      cause instanceof Error ? `cause: ${cause.message.slice(0, 300)}` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    console.error('[ingest] failed:', detail);
+    // The cron dispatcher on the site Worker logs this body. The line above
+    // belongs to a separate all-mcps-jobs invocation that Workers Logs samples
+    // on its own (1 in 5), so a failure's cause could be lost even when the
+    // dispatcher's "responded 500" was kept (registry run, Dec 18 2026 01:32
+    // UTC). Only an authorized (cron) caller gets the detail.
+    return NextResponse.json(
+      { error: 'Ingest failed.', ...(authorized ? { detail } : {}) },
+      { status: 500 },
     );
-    return NextResponse.json({ error: 'Ingest failed.' }, { status: 500 });
   }
 }
 

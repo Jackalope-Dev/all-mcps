@@ -45,12 +45,12 @@ vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: async () => ({ env: { DB: d1Shim }, ctx: {} }),
 }));
 
-const { selectServersForTopic } = await import('./bestTopics');
 const {
   getRankingCandidates,
   getRandomActiveServers,
   getRelatedServers,
-  getServersForTopic,
+  getCategoryRanking,
+  getTopicRanking,
   hydrateServersByIds,
   iterateActiveServers,
   iterateActiveServersLight,
@@ -166,8 +166,9 @@ describe('getRankingCandidates', () => {
   });
 });
 
-describe('getServersForTopic', () => {
-  it('scopes a keyword topic to LIKE matches; the page keeps exact word matches', async () => {
+describe('getTopicRanking', () => {
+  it('scopes a keyword topic to LIKE matches, then keeps exact word matches', async () => {
+    // LIKE '%google%' also finds d-googleplex; the ranking drops it.
     const topic = {
       slug: 'google-workspace',
       match: ['google'],
@@ -175,12 +176,22 @@ describe('getServersForTopic', () => {
       lead: '',
       faq: [],
     } as never;
-    const rows = await getServersForTopic(topic);
-    expect(ids(rows)).toEqual(['a-gdrive', 'b-gmail', 'd-googleplex']);
-    expect(ids(selectServersForTopic(topic, rows))).toEqual([
-      'a-gdrive',
-      'b-gmail',
-    ]);
+    const { total, top } = await getTopicRanking(topic);
+    expect(total).toBe(2);
+    expect(ids(top).sort()).toEqual(['a-gdrive', 'b-gmail']);
+  });
+
+  it('is empty for a topic with neither keywords nor a category', async () => {
+    const topic = { slug: 'none', title: 'None', lead: '', faq: [] } as never;
+    expect(await getTopicRanking(topic)).toEqual({ total: 0, top: [] });
+  });
+});
+
+describe('getCategoryRanking', () => {
+  it('returns the category ranked, with its size', async () => {
+    const { total, top } = await getCategoryRanking(DEV);
+    expect(total).toBe(3);
+    expect(ids(top).sort()).toEqual(['a-gdrive', 'c-git', 'd-googleplex']);
   });
 });
 

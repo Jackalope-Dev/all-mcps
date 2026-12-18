@@ -28,7 +28,7 @@ import {
 import { parseServerName } from '../../../lib/displayName';
 import {
   getCategoryCounts,
-  getRankingCandidates,
+  getCategoryRanking,
   relatedRankingScore,
 } from '../../../lib/servers';
 
@@ -112,8 +112,9 @@ export default async function CategoryLandingPage({
   const { label } = parseCategoryLabel(category);
   const meta = getCategoryMeta(category);
 
-  const [categoryServers, countsObj, pagination] = await Promise.all([
-    getRankingCandidates({ category }),
+  // The category's leading listings, ranked and cached (getCategoryRanking).
+  const [ranking, countsObj, pagination] = await Promise.all([
+    getCategoryRanking(category),
     getCategoryCounts(),
     getCategoryPagination(category),
   ]);
@@ -121,13 +122,13 @@ export default async function CategoryLandingPage({
   // site-wide. A category_sponsor_7d purchase pins its listing to #1 for the
   // life of the sponsorship (lib/stripeCheckout.ts allows one per category).
   const inCategory = orderCategoryListings(
-    categoryServers,
+    ranking.top,
     relatedRankingScore,
     Date.now(),
   );
   const pageCount = pagination ? categoryPageCount(pagination) : 1;
 
-  const total = inCategory.length;
+  const total = ranking.total;
   const cards = inCategory.slice(0, MAX_CARDS);
   const topNames = inCategory
     .slice(0, 3)

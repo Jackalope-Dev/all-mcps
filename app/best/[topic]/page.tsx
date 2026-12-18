@@ -21,8 +21,8 @@ import {
   listingVerdict,
 } from '../../../lib/editorial';
 import { isFeaturedListing, trustLabel } from '../../../lib/featuredStatus';
-import { getServersForTopic, hydrateServersByIds } from '../../../lib/servers';
-import { hubReason, rankServersForTopic } from '../../../lib/topicRanking';
+import { getTopicRanking, hydrateServersByIds } from '../../../lib/servers';
+import { hubReason } from '../../../lib/topicRanking';
 
 const SITE = 'https://allmcps.com';
 const TOP_N = 10;
@@ -116,10 +116,11 @@ export default async function BestTopicPage({
   const t = bestTopicBySlug(topic);
   if (!t) notFound();
 
-  const all = await getServersForTopic(t);
+  // Ranked and cached per topic (lib/servers.ts getTopicRanking).
+  const { top } = await getTopicRanking(t);
   // #1 is gold (amber); #2–#3 carry the topic's own hue.
   const topicHue = bestTopicHue(t);
-  const ranked = rankServersForTopic(t, all).slice(0, TOP_N);
+  const ranked = top.slice(0, TOP_N);
   const editorial = hubEditorial(t.slug);
   const picks = editorial ? await resolvePicks(editorial) : [];
 
