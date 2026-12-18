@@ -49,6 +49,7 @@ import {
 import {
   cleanSitemapHeaders,
   goneForRemovedCompare,
+  goneForRemovedListing,
   softenPageError,
 } from './lib/pageErrorStatus';
 
@@ -195,9 +196,15 @@ export default {
     );
     const response = cleanSitemapHeaders(
       request,
-      goneForRemovedCompare(
+      goneForRemovedListing(
         request,
-        softenPageError(request, await handler.fetch(request, requestEnv, ctx)),
+        goneForRemovedCompare(
+          request,
+          softenPageError(
+            request,
+            await handler.fetch(request, requestEnv, ctx),
+          ),
+        ),
       ),
     );
     return isVerifiedCrawler(request)

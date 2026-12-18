@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   cleanSitemapHeaders,
   goneForRemovedCompare,
+  goneForRemovedListing,
   softenPageError,
 } from './pageErrorStatus';
 
@@ -47,6 +48,53 @@ describe('goneForRemovedCompare', () => {
     const deeper = new Request('https://allmcps.com/mcp/a/vs/b/extra');
     const deeper404 = page(404);
     expect(goneForRemovedCompare(deeper, deeper404)).toBe(deeper404);
+  });
+});
+
+describe('goneForRemovedListing', () => {
+  it('turns 404s on deleted listing pages and subroutes into 410', () => {
+    for (const path of [
+      '/mcp/deleted-server',
+      '/mcp/deleted-server/readme',
+      '/mcp/deleted-server/alternatives',
+      '/mcp/deleted-server/claim',
+      '/mcp/deleted-server/embed',
+    ]) {
+      const res = goneForRemovedListing(
+        new Request(`https://allmcps.com${path}`),
+        page(404),
+      );
+      expect(res.status).toBe(410);
+      expect(res.statusText).toBe('Gone');
+    }
+  });
+
+  it('leaves non-404s, non-GET/HEAD methods, and unrelated paths alone', () => {
+    const ok = page(200);
+    expect(goneForRemovedListing(get, ok)).toBe(ok);
+    const moved = page(308);
+    expect(goneForRemovedListing(get, moved)).toBe(moved);
+    const post404 = page(404);
+    expect(
+      goneForRemovedListing(
+        new Request('https://allmcps.com/mcp/x', { method: 'POST' }),
+        post404,
+      ),
+    ).toBe(post404);
+    const other404 = page(404);
+    expect(
+      goneForRemovedListing(
+        new Request('https://allmcps.com/categories/nope'),
+        other404,
+      ),
+    ).toBe(other404);
+    const deeper404 = page(404);
+    expect(
+      goneForRemovedListing(
+        new Request('https://allmcps.com/mcp/x/unknown-subroute'),
+        deeper404,
+      ),
+    ).toBe(deeper404);
   });
 });
 

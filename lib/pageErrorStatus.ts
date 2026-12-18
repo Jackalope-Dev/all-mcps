@@ -58,6 +58,34 @@ export function goneForRemovedCompare(
   });
 }
 
+const REMOVED_LISTING_PATH =
+  /^\/mcp\/[^/]+(?:\/(?:readme|alternatives|claim|embed))?$/;
+
+/**
+ * A deleted listing page (or its subroutes) answers 410, not 404.
+ *
+ * Active listings answer 200, merged duplicates answer 308 via
+ * redirectIfListingMoved, and offline-but-claimable rows stay 200 (noindex).
+ * A 404 on /mcp/<id> only happens when the listing no longer exists; 410
+ * signals Googlebot to purge the URL from its index queue instead of retrying
+ * it indefinitely.
+ */
+export function goneForRemovedListing(
+  request: Request,
+  response: Response,
+): Response {
+  if (response.status !== 404) return response;
+  if (request.method !== 'GET' && request.method !== 'HEAD') return response;
+  if (!REMOVED_LISTING_PATH.test(new URL(request.url).pathname)) {
+    return response;
+  }
+  return new Response(response.body, {
+    status: 410,
+    statusText: 'Gone',
+    headers: response.headers,
+  });
+}
+
 const SITEMAP_PATH = /^\/(?:sitemap(?:-index)?\.xml|sitemap\/[^/]+\.xml)$/;
 
 /**
