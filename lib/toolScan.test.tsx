@@ -5,6 +5,7 @@ import { SecurityProfileCard } from '../components/ui/SecurityProfileCard';
 import { buildSecurityProfile } from './securityProfile';
 import { formatServerAsMarkdown, type Server } from './servers';
 import {
+  boundToolsForPage,
   partialToolList,
   partialToolListNote,
   toolCountLabel,
@@ -114,5 +115,41 @@ describe('partial tool list copy', () => {
     expect(formatServerAsMarkdown(server({ partial: false }))).not.toContain(
       'partial scan',
     );
+  });
+});
+
+describe('boundToolsForPage', () => {
+  const schema = (chars: number) => ({
+    type: 'object',
+    properties: { q: { type: 'string', description: 'x'.repeat(chars) } },
+  });
+
+  it('passes a small list through unchanged', () => {
+    const list = tools(5).map((t) => ({ ...t, parameters: schema(10) }));
+    const bounded = boundToolsForPage(list);
+    expect(bounded.tools).toEqual(list);
+    expect(bounded.total).toBe(5);
+    expect(bounded.withoutParams).toBe(0);
+  });
+
+  it('caps the count and the schema bytes but counts every tool', () => {
+    // magent's shape: 800 tools with ~4.5 KB schemas each (3.6 MB in all).
+    const list = tools(800).map((t) => ({ ...t, parameters: schema(4500) }));
+    const bounded = boundToolsForPage(list);
+    expect(bounded.total).toBe(800);
+    expect(bounded.tools).toHaveLength(300);
+    expect(JSON.stringify(bounded.tools).length).toBeLessThan(300_000);
+    expect(bounded.tools[0].parameters).toBeDefined();
+    expect(bounded.tools[299].parameters).toBeUndefined();
+    expect(bounded.withoutParams).toBeGreaterThan(200);
+    // The context-cost badge still describes the whole list.
+    expect(bounded.approxTokens).toBeGreaterThan(800 * 1000);
+  });
+
+  it('shortens very long descriptions', () => {
+    const [tool] = boundToolsForPage([
+      { name: 'big', description: 'd'.repeat(5000) },
+    ]).tools;
+    expect(tool.description?.length).toBe(600);
   });
 });

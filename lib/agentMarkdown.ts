@@ -20,14 +20,13 @@ import { computeQualityScore } from './qualityScore';
 import {
   formatServerSummaryLine,
   getCategoryCounts,
-  getRankingCandidates,
+  getCategoryRanking,
   getRelatedServers,
   getServerById,
-  getServersForTopic,
+  getTopicRanking,
   relatedRankingScore,
   type Server,
 } from './servers';
-import { rankServersForTopic } from './topicRanking';
 
 const SITE = 'https://allmcps.com';
 
@@ -67,9 +66,14 @@ export function formatBlogIndexMarkdown(posts: BlogPost[]): string {
   return md;
 }
 
+/**
+ * `servers` may be only the category's leading listings (lib/servers.ts
+ * getCategoryRanking); `total` is how many it holds in all.
+ */
 export function formatCategoryMarkdown(
   category: string,
   servers: Server[],
+  total = servers.length,
 ): string {
   const { label } = parseCategoryLabel(category);
   const slug = categorySlug(category);
@@ -77,12 +81,12 @@ export function formatCategoryMarkdown(
     (a, b) => relatedRankingScore(b) - relatedRankingScore(a),
   );
   const topNames = ranked.slice(0, 3).map((s) => s.name);
-  const intro = categoryIntroCopy(category, servers.length, topNames);
+  const intro = categoryIntroCopy(category, total, topNames);
 
   let md = `# ${label} MCP Servers\n\n`;
   md += `${intro}\n\n`;
   md += `**Category page:** ${SITE}/categories/${slug}\n`;
-  md += `**Listed servers:** ${servers.length}\n\n`;
+  md += `**Listed servers:** ${total}\n\n`;
 
   if (ranked.length === 0) {
     md += `No servers are currently listed in this category.\n`;
@@ -93,8 +97,8 @@ export function formatCategoryMarkdown(
   for (const server of ranked.slice(0, MAX_LISTED_SERVERS)) {
     md += `${formatServerSummaryLine(server)}\n`;
   }
-  if (ranked.length > MAX_LISTED_SERVERS) {
-    md += `\n...and ${ranked.length - MAX_LISTED_SERVERS} more. Full list: ${SITE}/categories/${slug}\n`;
+  if (total > MAX_LISTED_SERVERS) {
+    md += `\n...and ${total - MAX_LISTED_SERVERS} more. Full list: ${SITE}/categories/${slug}\n`;
   }
 
   return md;
@@ -132,8 +136,8 @@ export async function renderCategoryMarkdown(
 ): Promise<string | null> {
   const category = categoryFromSlug(slug);
   if (!category) return null;
-  const inCategory = await getRankingCandidates({ category });
-  return formatCategoryMarkdown(category, inCategory);
+  const { top, total } = await getCategoryRanking(category);
+  return formatCategoryMarkdown(category, top, total);
 }
 
 export async function renderCategoryIndexMarkdown(): Promise<string> {
@@ -161,17 +165,21 @@ function formatEditorsPicksMarkdown(slug: string, servers: Server[]): string {
   return `${md}\n`;
 }
 
-/** `servers` arrive already ranked (lib/topicRanking.ts), the order the HTML page shows. */
+/**
+ * `servers` arrive already ranked (lib/topicRanking.ts), the order the HTML
+ * page shows; they may be only the leading ones, with `total` ranked in all.
+ */
 export function formatBestTopicMarkdown(
   topic: BestTopic,
   servers: Server[],
+  total = servers.length,
 ): string {
   const ranked = servers;
 
   let md = `# Best ${topic.title} MCP Servers\n\n`;
   md += `${topic.lead}\n\n`;
   md += `**Page:** ${SITE}/best/${topic.slug}\n`;
-  md += `**Ranked servers:** ${ranked.length}\n\n`;
+  md += `**Ranked servers:** ${total}\n\n`;
   md += formatEditorsPicksMarkdown(topic.slug, ranked);
 
   if (ranked.length === 0) {
@@ -183,8 +191,8 @@ export function formatBestTopicMarkdown(
   for (const server of ranked.slice(0, MAX_LISTED_SERVERS)) {
     md += `${formatServerSummaryLine(server)}\n`;
   }
-  if (ranked.length > MAX_LISTED_SERVERS) {
-    md += `\n...and ${ranked.length - MAX_LISTED_SERVERS} more. Full list: ${SITE}/best/${topic.slug}\n`;
+  if (total > MAX_LISTED_SERVERS) {
+    md += `\n...and ${total - MAX_LISTED_SERVERS} more. Full list: ${SITE}/best/${topic.slug}\n`;
   }
 
   if (topic.faq.length > 0) {
@@ -408,8 +416,8 @@ export async function renderBestTopicMarkdown(
 ): Promise<string | null> {
   const topic = bestTopicBySlug(slug);
   if (!topic) return null;
-  const servers = await getServersForTopic(topic);
-  return formatBestTopicMarkdown(topic, rankServersForTopic(topic, servers));
+  const { top, total } = await getTopicRanking(topic);
+  return formatBestTopicMarkdown(topic, top, total);
 }
 
 export async function renderBestIndexMarkdown(): Promise<string> {

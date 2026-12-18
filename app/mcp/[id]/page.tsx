@@ -62,6 +62,7 @@ import {
 } from '@/lib/serverEnums';
 import { vocabularyTags } from '@/lib/tagVocabulary';
 import {
+  boundToolsForPage,
   partialToolList,
   partialToolListNote,
   toolCountLabel,
@@ -715,6 +716,9 @@ export default async function MCPDetail({
   // The stored tools are only the pages a tools/list scan read (null when the
   // scan read the whole list): counts read "800+" and say so.
   const partialTools = partialToolList(serverWithSignals);
+  // Only what the page can afford to ship to the browser: whole multi-MB tool
+  // lists ran the Worker out of memory (lib/toolScan.ts boundToolsForPage).
+  const pageTools = boundToolsForPage(server.tools ?? []);
   const hasSecurityCard =
     Boolean(parseSecurityProfile(serverWithSignals.securityProfile)) ||
     assessInstallRisk(serverWithSignals).length > 0;
@@ -1602,7 +1606,10 @@ export default async function MCPDetail({
                     )}
                   </header>
                   <ToolSchemaInspector
-                    tools={server.tools}
+                    tools={pageTools.tools}
+                    totalCount={pageTools.total}
+                    withoutParams={pageTools.withoutParams}
+                    approxTokens={pageTools.approxTokens}
                     toolsSource={server.toolsSource}
                   />
                 </section>

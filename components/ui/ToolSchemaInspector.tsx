@@ -46,6 +46,15 @@ interface ToolSchemaInspectorProps {
   tools?: ToolItem[];
   /** 'introspected' (live MCP handshake) | 'readme' (best-effort static parse) | null/undefined. */
   toolsSource?: string | null;
+  /**
+   * How many tools the listing stores, when `tools` is only the first part of
+   * them (lib/toolScan.ts boundToolsForPage).
+   */
+  totalCount?: number;
+  /** Shown tools whose parameter schema was left out to keep the page small. */
+  withoutParams?: number;
+  /** Context cost of every stored tool; computed here from `tools` when absent. */
+  approxTokens?: number;
 }
 
 const TOOLS_SOURCE_BADGE: Record<
@@ -78,6 +87,9 @@ const TOOL_PREVIEW_COUNT = 8;
 export function ToolSchemaInspector({
   tools = [],
   toolsSource,
+  totalCount,
+  withoutParams = 0,
+  approxTokens: givenApproxTokens,
 }: ToolSchemaInspectorProps) {
   const sourceBadge = toolsSource ? TOOLS_SOURCE_BADGE[toolsSource] : undefined;
   const [searchQuery, setSearchQuery] = useState('');
@@ -110,6 +122,7 @@ export function ToolSchemaInspector({
    * to the model on every tool-enabled request, not just the visible summary.
    */
   const approxTokens = useMemo(() => {
+    if (givenApproxTokens != null) return givenApproxTokens;
     const chars = tools.reduce((sum, t) => {
       const paramsChars = t.parameters
         ? JSON.stringify(t.parameters).length
@@ -117,7 +130,9 @@ export function ToolSchemaInspector({
       return sum + t.name.length + (t.description?.length ?? 0) + paramsChars;
     }, 0);
     return Math.round(chars / 4);
-  }, [tools]);
+  }, [tools, givenApproxTokens]);
+  const notShown =
+    totalCount != null ? Math.max(0, totalCount - tools.length) : 0;
 
   if (tools.length === 0) return null;
 
@@ -161,6 +176,15 @@ export function ToolSchemaInspector({
           </label>
         )}
       </div>
+
+      {(notShown > 0 || withoutParams > 0) && (
+        <p className="lst-muted-sm">
+          {notShown > 0 &&
+            `Showing the first ${tools.length.toLocaleString('en-US')} of ${(totalCount ?? 0).toLocaleString('en-US')} tools; the filter searches these. `}
+          {withoutParams > 0 &&
+            `Parameter schemas are left out for ${withoutParams.toLocaleString('en-US')} of them to keep this page light.`}
+        </p>
+      )}
 
       <ul className="lst-tool-list">
         {visible.map((tool) => {

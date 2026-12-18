@@ -74,6 +74,7 @@ import {
 } from './setupSteps';
 import { rankShowcaseServers } from './showcase';
 import { partialToolList, partialToolListNote } from './toolScan';
+import { rankServersForTopic } from './topicRanking';
 import { computeTrustTier, type TrustTierInput } from './trustTier';
 
 /**
@@ -921,10 +922,23 @@ const RANKING_COLUMNS = {
  * `keywords` is a coarse SQL LIKE prefilter; callers still apply their exact
  * (word-boundary) match in JS, as selectServersForTopic does.
  */
-export async function getRankingCandidates(filter: {
-  category?: string | null;
-  keywords?: string[];
-}): Promise<Server[]> {
+export async function getRankingCandidates(
+  filter: RankingFilter,
+): Promise<Server[]> {
+  return (
+    (await queryRankingCandidates(filter)) ?? snapshotRankingCandidates(filter)
+  );
+}
+
+type RankingFilter = { category?: string | null; keywords?: string[] };
+
+/**
+ * getRankingCandidates' D1 read alone: null when D1 is missing, fails or
+ * matches nothing, so a cached loader never stores the snapshot fallback.
+ */
+async function queryRankingCandidates(
+  filter: RankingFilter,
+): Promise<Server[] | null> {
   const keywords = (filter.keywords ?? []).filter(Boolean);
   try {
     const { getCloudflareContext } = await import('@opennextjs/cloudflare');
@@ -959,7 +973,11 @@ export async function getRankingCandidates(filter: {
   } catch (_e) {
     // Fall back to static JSON
   }
+  return null;
+}
 
+function snapshotRankingCandidates(filter: RankingFilter): Server[] {
+  const keywords = (filter.keywords ?? []).filter(Boolean);
   const lowered = keywords.map((k) => k.toLowerCase());
   return snapshotCatalogServers()
     .filter(
@@ -2049,19 +2067,116 @@ async function rankSearch(opts: SearchOpts): Promise<RankedSearch> {
 }
 
 /**
- * Slim candidate rows for a curated /best/[topic] page: the topic's category,
- * narrowed by its keywords when it has them (selectServersForTopic applies the
- * exact word-boundary match on top). See getRankingCandidates for why this
- * never loads full rows.
+ * The candidate filter for a curated /best/[topic] page: the topic's category,
+ * narrowed by its keywords when it has them (rankServersForTopic applies the
+ * exact word-boundary match on top). See getRankingCandidates for why the
+ * candidates are slim rows.
  */
-export async function getServersForTopic(topic: BestTopic): Promise<Server[]> {
+function topicFilter(topic: BestTopic): RankingFilter | null {
   const category = topic.categorySlug
     ? categoryFromSlug(topic.categorySlug)
     : undefined;
   if (topic.match && topic.match.length > 0) {
-    return getRankingCandidates({ category, keywords: topic.match });
+    return { category, keywords: topic.match };
   }
-  return category ? getRankingCandidates({ category }) : [];
+  return category ? { category } : null;
+}
+
+/**
+ * How many listings a cached hub ranking keeps: page 1 of a category hub
+ * (HUB_PAGE_SIZE) and the agent Markdown's list both show 60, and a /best
+ * page shows 10.
+ */
+const RANKED_SLICE_SIZE = 60;
+
+/** A hub's leading listings in rank order, and how many listings it ranks in all. */
+type RankedSlice = { total: number; top: Server[] };
+
+/**
+ * /best/[topic] rankings, kept a day. A keyword topic's candidates come from
+ * a `name LIKE %k% OR description LIKE %k%` scan of the whole servable
+ * catalog (~48k rows read, 1.8-2.4 s on D1, ~118 runs a day in Dec 2026).
+ * ISR alone re-ran it per topic after each revalidate window and after every
+ * deploy; this keeps one copy per topic across colos (R2) and deploys, and a
+ * failed reload keeps serving the last one. Popularity signals move slowly,
+ * so a day-old order is fine.
+ */
+const TOPIC_RANKING_CACHE = {
+  freshMs: 24 * 60 * 60 * 1000,
+  maxAgeSeconds: 7 * 24 * 60 * 60,
+};
+
+/**
+ * A /best topic's ranking (lib/topicRanking.ts rankServersForTopic), cut to
+ * its leading RANKED_SLICE_SIZE listings, cached per topic.
+ */
+export async function getTopicRanking(topic: BestTopic): Promise<RankedSlice> {
+  const filter = topicFilter(topic);
+  if (!filter) return { total: 0, top: [] };
+  const slice = await swrEdgeCache<RankedSlice>(
+    `best-topic-ranking/v1/${topic.slug}`,
+    TOPIC_RANKING_CACHE,
+    async () => {
+      const candidates = await queryRankingCandidates(filter);
+      return candidates ? topicSlice(topic, candidates) : null;
+    },
+  );
+  // D1 unavailable or failing with nothing cached: the build-time snapshot,
+  // without a second scan of a D1 that just failed.
+  return slice ?? topicSlice(topic, snapshotRankingCandidates(filter));
+}
+
+function topicSlice(topic: BestTopic, candidates: Server[]): RankedSlice {
+  const ranked = rankServersForTopic(topic, candidates);
+  return { total: ranked.length, top: ranked.slice(0, RANKED_SLICE_SIZE) };
+}
+
+/**
+ * Category hub rankings. The category's candidate read (~190 ms, ~2,600 runs
+ * a day in Dec 2026: the most D1 time of any query) ran on every ISR
+ * revalidation of /categories/[slug] and on every agent Markdown request.
+ * Kept an hour, like the page's own ISR window.
+ */
+const CATEGORY_RANKING_CACHE = {
+  freshMs: 60 * 60 * 1000,
+  maxAgeSeconds: 2 * 24 * 60 * 60,
+};
+
+/**
+ * A category's listings by relatedRankingScore, cut to the leading
+ * RANKED_SLICE_SIZE plus any listing with a category sponsorship running when
+ * it was loaded, so orderCategoryListings over `top` pins the same sponsor
+ * it would over the whole category. Cached per category.
+ */
+export async function getCategoryRanking(
+  category: string,
+): Promise<RankedSlice> {
+  const slice = await swrEdgeCache<RankedSlice>(
+    `category-ranking/v1/${category}`,
+    CATEGORY_RANKING_CACHE,
+    async () => {
+      const rows = await queryRankingCandidates({ category });
+      return rows ? categorySlice(rows, Date.now()) : null;
+    },
+  );
+  return (
+    slice ?? categorySlice(snapshotRankingCandidates({ category }), Date.now())
+  );
+}
+
+function categorySlice(rows: Server[], now: number): RankedSlice {
+  const byScore = [...rows].sort(
+    (a, b) => relatedRankingScore(b) - relatedRankingScore(a),
+  );
+  return {
+    total: rows.length,
+    top: byScore.filter(
+      (s, i) =>
+        i < RANKED_SLICE_SIZE ||
+        (s.categorySponsorUntil != null &&
+          new Date(s.categorySponsorUntil).getTime() > now),
+    ),
+  };
 }
 
 /** Minimal row shape needed by the /llms.txt route. */
