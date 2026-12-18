@@ -4,7 +4,7 @@ import { buildListingMetaDescription, buildListingTitle } from './listingMeta';
 const tool = { name: 't', description: '' };
 
 describe('buildListingMetaDescription', () => {
-  it('describes the listing from its own data', () => {
+  it('describes the listing from its own data and appends client setup CTA when it fits', () => {
     expect(
       buildListingMetaDescription({
         aiSummary: 'Query Postgres databases in plain English.',
@@ -20,28 +20,30 @@ describe('buildListingMetaDescription', () => {
         vulnLowCount: 0,
       }),
     ).toBe(
-      'Query Postgres databases in plain English. 3 tools verified live, no known vulnerabilities, runs locally, 1.2k GitHub stars.',
+      'Query Postgres databases in plain English. 3 tools verified live, no known vulnerabilities, runs locally, 1.2k GitHub stars. Claude, Cursor & Windsurf config.',
     );
   });
 
   it('never claims a clean scan for unscanned or vulnerable servers', () => {
     expect(
       buildListingMetaDescription({ aiSummary: 'X', vulnScannedAt: null }),
-    ).toBe('X.');
+    ).toBe('X. Install config for Claude, Cursor & Windsurf.');
     expect(
       buildListingMetaDescription({
         aiSummary: 'X',
         vulnScannedAt: new Date(),
         vulnHighCount: 2,
       }),
-    ).toBe('X. 2 high-severity advisories.');
+    ).toBe(
+      'X. 2 high-severity advisories. Install config for Claude, Cursor & Windsurf.',
+    );
     expect(
       buildListingMetaDescription({
         aiSummary: 'X',
         vulnScannedAt: new Date(),
         vulnLowCount: 1,
       }),
-    ).toBe('X.');
+    ).toBe('X. Install config for Claude, Cursor & Windsurf.');
   });
 
   it('does not call README-parsed tools verified', () => {
@@ -52,7 +54,9 @@ describe('buildListingMetaDescription', () => {
         toolsSource: 'readme',
         remoteEndpointUrl: 'https://x.dev/mcp',
       }),
-    ).toBe('X. 1 tool, remote server.');
+    ).toBe(
+      'X. 1 tool, remote server. Install config for Claude, Cursor & Windsurf.',
+    );
   });
 
   it('drops trailing facts instead of cutting mid-word to stay within 160', () => {
@@ -69,7 +73,7 @@ describe('buildListingMetaDescription', () => {
     expect(desc).not.toContain('GitHub stars');
   });
 
-  it('ends a long summary on a full sentence before the facts', () => {
+  it('ends a long summary on a full sentence before the facts and client CTA', () => {
     expect(
       buildListingMetaDescription({
         description:
@@ -78,7 +82,7 @@ describe('buildListingMetaDescription', () => {
         installKind: 'stdio',
       }),
     ).toBe(
-      'Fast screenshot capture tool optimized for Claude Vision API. 3 tools, runs locally.',
+      'Fast screenshot capture tool optimized for Claude Vision API. 3 tools, runs locally. Install config for Claude, Cursor & Windsurf.',
     );
   });
 
@@ -96,30 +100,48 @@ describe('buildListingMetaDescription', () => {
 
   it('falls back to the raw description when there is no AI summary', () => {
     expect(buildListingMetaDescription({ description: 'Raw text.' })).toBe(
-      'Raw text.',
+      'Raw text. Install config for Claude, Cursor & Windsurf.',
     );
   });
 });
 
 describe('buildListingTitle', () => {
-  it('leads with the Claude and Cursor intent when it fits', () => {
+  it('surfaces install, tool count and config when tools are known', () => {
+    expect(
+      buildListingTitle('Metmuseum', {
+        tools: [tool, tool, tool, tool],
+      }),
+    ).toBe('Metmuseum MCP Server: Install, 4 Tools & Config');
+    expect(
+      buildListingTitle('JobsPipe', {
+        tools: Array.from({ length: 9 }, () => tool),
+      }),
+    ).toBe('JobsPipe MCP Server: Install, 9 Tools & Config');
+    expect(
+      buildListingTitle('Cloudflare Workers MCP', {
+        tools: Array.from({ length: 8 }, () => tool),
+      }),
+    ).toBe('Cloudflare Workers MCP Server: Setup & 8 Tools');
+  });
+
+  it('leads with install intent for Claude and Cursor when tool count is unknown', () => {
     expect(buildListingTitle('ViewMax MCP')).toBe(
-      'ViewMax MCP Server for Claude & Cursor',
+      'ViewMax MCP Server: Install for Claude & Cursor',
     );
     expect(buildListingTitle('Supabase')).toBe(
-      'Supabase MCP Server for Claude & Cursor',
+      'Supabase MCP Server: Install for Claude & Cursor',
     );
   });
 
   it('does not double up "Server"', () => {
     expect(buildListingTitle('GitHub MCP Server')).toBe(
-      'GitHub MCP Server for Claude & Cursor',
+      'GitHub MCP Server: Install for Claude & Cursor',
     );
   });
 
   it('falls back to shorter patterns for long names', () => {
     expect(buildListingTitle('Cloudflare Workers MCP')).toBe(
-      'Cloudflare Workers MCP Server for Claude',
+      'Cloudflare Workers MCP Server: Install & Config',
     );
     expect(buildListingTitle('maxaeo/maxaeo-ai-visibility-mcp')).toBe(
       'maxaeo/maxaeo-ai-visibility-mcp: Config & Tools',
@@ -132,6 +154,7 @@ describe('buildListingTitle', () => {
   it('stays within the 48-char budget', () => {
     const title = buildListingTitle(
       'An Extremely Long Listing Name That Goes On Well Past Any Budget',
+      { tools: [tool, tool, tool] },
     );
     expect(title.length).toBeLessThanOrEqual(48);
     expect(title).not.toContain('…');

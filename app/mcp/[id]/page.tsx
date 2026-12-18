@@ -185,7 +185,7 @@ export async function generateMetadata({
   const desc = buildListingMetaDescription(server);
 
   const { displayName } = parseServerName(server.name, server.url);
-  const title = buildListingTitle(displayName);
+  const title = buildListingTitle(displayName, server);
 
   // Same rule the listings sitemap uses (lib/listingIndexability.ts), so we
   // never submit a URL this page noindexes.
@@ -812,6 +812,7 @@ export default async function MCPDetail({
                 {!server.ownerVerified && (
                   <Link
                     href={`/mcp/${server.id}/claim`}
+                    rel="nofollow"
                     className="btn btn-secondary btn-sm"
                   >
                     <BadgeCheck size={14} aria-hidden="true" /> Claim this
@@ -1245,6 +1246,7 @@ export default async function MCPDetail({
                 {!server.ownerVerified && (
                   <Link
                     href={`/mcp/${server.id}/claim`}
+                    rel="nofollow"
                     className="lst-menu-item"
                   >
                     <BadgeCheck size={15} aria-hidden="true" /> Claim this
@@ -2198,6 +2200,7 @@ export default async function MCPDetail({
                   </p>
                   <Link
                     href={`/mcp/${server.id}/claim`}
+                    rel="nofollow"
                     className="btn btn-secondary btn-sm lst-block-btn"
                   >
                     Claim this listing <ArrowRight size={14} />

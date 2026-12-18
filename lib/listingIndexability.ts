@@ -141,6 +141,7 @@ export const SEARCH_TRAFFIC_LISTINGS: ReadonlySet<string> = new Set([
   'louis030195-easy-obsidian-mcp',
   'mcp-162',
   'mcpware-pagecast',
+  'mikechao-metmuseum-mcp',
   'mkturner74-botverse-mcp',
   'newzai-mcp-server',
   'ofershap-real-browser-mcp',

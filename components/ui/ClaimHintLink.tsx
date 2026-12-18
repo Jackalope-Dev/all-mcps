@@ -31,6 +31,7 @@ export function ClaimHintLink({ serverId }: { serverId: string }) {
   return (
     <Link
       href={`/mcp/${serverId}/claim`}
+      rel="nofollow"
       onClick={() => trackFeatureUse('claim_listing', { server_id: serverId })}
       style={{ color: 'var(--accent-color)' }}
     >

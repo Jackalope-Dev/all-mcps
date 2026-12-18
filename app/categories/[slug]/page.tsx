@@ -29,6 +29,7 @@ import { parseServerName } from '../../../lib/displayName';
 import {
   getCategoryCounts,
   getCategoryRanking,
+  hydrateServersByIds,
   relatedRankingScore,
 } from '../../../lib/servers';
 
@@ -129,8 +130,24 @@ export default async function CategoryLandingPage({
   const pageCount = pagination ? categoryPageCount(pagination) : 1;
 
   const total = ranking.total;
-  const cards = inCategory.slice(0, MAX_CARDS);
-  const topNames = inCategory
+  // When D1 gave us the indexable split, render only those on page 1 too so
+  // category hubs don't spend crawl budget linking noindexed stubs.
+  const byId = new Map(inCategory.map((s) => [s.id, s]));
+  const missingIds = pagination
+    ? pagination.firstPageIds.filter((id) => !byId.has(id))
+    : [];
+  if (missingIds.length > 0) {
+    const hydrated = await hydrateServersByIds(missingIds);
+    for (const s of hydrated) byId.set(s.id, s);
+  }
+  const pagedCards = pagination
+    ? pagination.firstPageIds
+        .map((id) => byId.get(id))
+        .filter((s): s is (typeof inCategory)[number] => s !== undefined)
+    : [];
+  const cards =
+    pagedCards.length > 0 ? pagedCards : inCategory.slice(0, MAX_CARDS);
+  const topNames = cards
     .slice(0, 3)
     .map((s) => parseServerName(s.name).displayName);
 

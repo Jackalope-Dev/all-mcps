@@ -42,6 +42,7 @@ export function ListingVisibilityNotice({
         {!ownerVerified && status !== 'rejected' && (
           <Link
             href={`/mcp/${serverId}/claim`}
+            rel="nofollow"
             className="btn btn-secondary listing-visibility-notice-cta"
           >
             <BadgeCheck size={14} aria-hidden="true" /> Own this project? Claim

@@ -30,7 +30,7 @@ export async function getCategoryPagination(
   category: string,
 ): Promise<CategoryPagination | null> {
   return swrEdgeCache<CategoryPagination>(
-    `category-pagination/v1/${category}`,
+    `category-pagination/v2/${category}`,
     CATEGORY_PAGINATION_CACHE,
     async () => {
       const [candidates, indexableIds] = await Promise.all([
@@ -38,14 +38,22 @@ export async function getCategoryPagination(
         getIndexableIdsInCategory(category),
       ]);
       if (!indexableIds) return null;
+      const now = Date.now();
       const ordered = orderCategoryListings(
         candidates,
         relatedRankingScore,
-        Date.now(),
+        now,
       );
+      const first = ordered[0];
+      const pinnedFirstId =
+        first?.categorySponsorUntil &&
+        new Date(first.categorySponsorUntil).getTime() > now
+          ? first.id
+          : null;
       return buildCategoryPagination(
         ordered.map((s) => s.id),
         indexableIds,
+        pinnedFirstId,
       );
     },
   );

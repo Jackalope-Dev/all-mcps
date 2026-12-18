@@ -92,24 +92,38 @@ describe('orderCategoryListings', () => {
 });
 
 describe('buildCategoryPagination', () => {
-  it('keeps page 1 as ranked and only indexable listings after it', () => {
+  it('keeps only indexable listings across page 1 and later pages', () => {
     const ordered = ids(200);
-    // Every even listing is indexable.
+    // Every even listing is indexable (100 total).
     const indexable = ordered.filter((_, i) => i % 2 === 0);
     const p = buildCategoryPagination(ordered, indexable);
+    expect(p.firstPageIds).toEqual(indexable.slice(0, HUB_PAGE_SIZE));
+    expect(p.laterIds).toEqual(indexable.slice(HUB_PAGE_SIZE));
+    expect(p.laterIds).toHaveLength(40);
+    expect(categoryPageCount(p)).toBe(2);
+    expect(categoryLaterPageIds(p, 2)).toEqual(p.laterIds);
+    expect(categoryLaterPageIds(p, 3)).toEqual([]);
+  });
+
+  it('keeps an active category sponsor pinned at #1 even if not indexable', () => {
+    const ordered = ['sponsor', ...ids(10)];
+    const indexable = ordered.slice(1);
+    const p = buildCategoryPagination(ordered, indexable, 'sponsor');
+    expect(p.firstPageIds[0]).toBe('sponsor');
+    expect(p.firstPageIds).toEqual(ordered);
+  });
+
+  it('falls back to top ranked listings on page 1 when none are indexable', () => {
+    const ordered = ids(100);
+    const p = buildCategoryPagination(ordered, []);
     expect(p.firstPageIds).toEqual(ordered.slice(0, HUB_PAGE_SIZE));
-    expect(p.laterIds).toEqual(
-      ordered.slice(HUB_PAGE_SIZE).filter((_, i) => i % 2 === 0),
-    );
-    expect(p.laterIds).toHaveLength(70);
-    expect(categoryPageCount(p)).toBe(3);
-    expect(categoryLaterPageIds(p, 2)).toEqual(p.laterIds.slice(0, 60));
-    expect(categoryLaterPageIds(p, 3)).toEqual(p.laterIds.slice(60));
-    expect(categoryLaterPageIds(p, 4)).toEqual([]);
+    expect(p.laterIds).toEqual([]);
+    expect(categoryPageCount(p)).toBe(1);
   });
 
   it('has a single page when nothing indexable is left after page 1', () => {
     const p = buildCategoryPagination(ids(100), ids(60));
+    expect(p.firstPageIds).toEqual(ids(60));
     expect(p.laterIds).toEqual([]);
     expect(categoryPageCount(p)).toBe(1);
   });

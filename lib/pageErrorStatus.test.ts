@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { goneForRemovedCompare, softenPageError } from './pageErrorStatus';
+import {
+  cleanSitemapHeaders,
+  goneForRemovedCompare,
+  softenPageError,
+} from './pageErrorStatus';
 
 const page = (status: number, type = 'text/html; charset=utf-8') =>
   new Response('<html>error</html>', {
@@ -43,5 +47,47 @@ describe('goneForRemovedCompare', () => {
     const deeper = new Request('https://allmcps.com/mcp/a/vs/b/extra');
     const deeper404 = page(404);
     expect(goneForRemovedCompare(deeper, deeper404)).toBe(deeper404);
+  });
+});
+
+describe('cleanSitemapHeaders', () => {
+  const xml = (type = 'application/xml') =>
+    new Response('<urlset/>', {
+      status: 200,
+      headers: {
+        'content-type': type,
+        vary: 'rsc, next-router-state-tree, next-router-prefetch',
+        'cache-control': 'public, max-age=3600',
+      },
+    });
+
+  it('strips Next.js RSC Vary headers and normalizes charset on sitemap routes', async () => {
+    for (const path of [
+      '/sitemap.xml',
+      '/sitemap-index.xml',
+      '/sitemap/core.xml',
+      '/sitemap/listings.xml',
+      '/sitemap/secondary.xml',
+    ]) {
+      const res = cleanSitemapHeaders(
+        new Request(`https://allmcps.com${path}`),
+        xml(),
+      );
+      expect(res.headers.get('vary')).toBeNull();
+      expect(res.headers.get('content-type')).toBe(
+        'application/xml; charset=utf-8',
+      );
+      expect(res.headers.get('cache-control')).toBe('public, max-age=3600');
+      expect(await res.text()).toBe('<urlset/>');
+    }
+  });
+
+  it('leaves non-sitemap routes and non-200 responses untouched', () => {
+    const html = page(200);
+    expect(cleanSitemapHeaders(get, html)).toBe(html);
+    const err = page(500, 'application/xml');
+    expect(
+      cleanSitemapHeaders(new Request('https://allmcps.com/sitemap.xml'), err),
+    ).toBe(err);
   });
 });

@@ -46,7 +46,11 @@ import {
   isTorWrite,
   torWriteResponse,
 } from './lib/edgeBlock';
-import { goneForRemovedCompare, softenPageError } from './lib/pageErrorStatus';
+import {
+  cleanSitemapHeaders,
+  goneForRemovedCompare,
+  softenPageError,
+} from './lib/pageErrorStatus';
 
 /**
  * RPC entrypoint on the site Worker that hands the jobs Worker its secrets
@@ -189,9 +193,12 @@ export default {
       await withRelayedSecrets(env),
       request,
     );
-    const response = goneForRemovedCompare(
+    const response = cleanSitemapHeaders(
       request,
-      softenPageError(request, await handler.fetch(request, requestEnv, ctx)),
+      goneForRemovedCompare(
+        request,
+        softenPageError(request, await handler.fetch(request, requestEnv, ctx)),
+      ),
     );
     return isVerifiedCrawler(request)
       ? bufferForCrawler(request, response)

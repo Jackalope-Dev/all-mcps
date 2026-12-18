@@ -84,16 +84,31 @@ export type CategoryPagination = {
 };
 
 /**
- * Split an ordered category into page 1 (whatever ranks top, as before) and
- * the later pages, which keep only indexable listings.
+ * Split an ordered category into page 1 and later pages, keeping only
+ * indexable listings so category hubs don't spend crawl budget and link equity
+ * linking noindexed stubs. An active category sponsor (`pinnedFirstId`) stays
+ * pinned to #1 even if it is not yet indexable, and if a category has no
+ * indexable listings at all, page 1 falls back to the top ranked listings so
+ * the hub never renders empty.
  */
 export function buildCategoryPagination(
   orderedIds: string[],
   indexableIds: Iterable<string>,
+  pinnedFirstId?: string | null,
 ): CategoryPagination {
   const indexable = new Set(indexableIds);
-  const firstPageIds = orderedIds.slice(0, HUB_PAGE_SIZE);
-  const laterIds = orderedIds
+  const eligible = orderedIds.filter(
+    (id) =>
+      indexable.has(id) || (pinnedFirstId != null && id === pinnedFirstId),
+  );
+  if (eligible.length === 0) {
+    return {
+      firstPageIds: orderedIds.slice(0, HUB_PAGE_SIZE),
+      laterIds: [],
+    };
+  }
+  const firstPageIds = eligible.slice(0, HUB_PAGE_SIZE);
+  const laterIds = eligible
     .slice(HUB_PAGE_SIZE)
     .filter((id) => indexable.has(id))
     .slice(0, (CATEGORY_MAX_PAGES - 1) * HUB_PAGE_SIZE);

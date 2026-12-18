@@ -57,3 +57,35 @@ export function goneForRemovedCompare(
     headers: response.headers,
   });
 }
+
+const SITEMAP_PATH = /^\/(?:sitemap(?:-index)?\.xml|sitemap\/[^/]+\.xml)$/;
+
+/**
+ * Strip Next.js RSC Vary headers from XML sitemap responses and normalize
+ * Content-Type to include UTF-8 charset. Next App Router attaches
+ * `Vary: rsc, next-router-state-tree, ...` to route handlers and metadata
+ * routes, which fragments CDN caching and adds noise to XML endpoints.
+ */
+export function cleanSitemapHeaders(
+  request: Request,
+  response: Response,
+): Response {
+  if (response.status !== 200) return response;
+  if (request.method !== 'GET' && request.method !== 'HEAD') return response;
+  if (!SITEMAP_PATH.test(new URL(request.url).pathname)) return response;
+  const vary = response.headers.get('vary');
+  const type = response.headers.get('content-type') ?? '';
+  const needsContentTypeFix =
+    type.startsWith('application/xml') && !type.includes('charset');
+  if (!vary && !needsContentTypeFix) return response;
+  const headers = new Headers(response.headers);
+  if (vary) headers.delete('vary');
+  if (needsContentTypeFix) {
+    headers.set('content-type', 'application/xml; charset=utf-8');
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
