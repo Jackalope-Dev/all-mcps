@@ -178,6 +178,19 @@ describe('repo and Jev rules', () => {
     expect(shouldAutoRemove(['jev-reject'], old, now)).toBe(false);
   });
 
+  it('does not flag a verified, healthy endpoint as not-mcp', () => {
+    expect(assessStaleness({ ...base, mcpProbability: 0.05 })).toEqual([
+      'not-mcp',
+    ]);
+    expect(
+      assessStaleness({
+        ...base,
+        mcpProbability: 0.05,
+        remoteEndpointHealthy: true,
+      }),
+    ).toEqual([]);
+  });
+
   it('keeps jev-reject out of the reasons that reset a verdict', () => {
     expect(evidenceReasons(['repo-gone', 'jev-reject'])).toEqual(['repo-gone']);
   });

@@ -279,7 +279,13 @@ export function assessStaleness(s: StalenessInput): StaleReason[] {
     !s.packageAlive
   )
     reasons.push('endpoint-down');
-  if (typeof s.mcpProbability === 'number' && s.mcpProbability < NOT_MCP_FLOOR)
+  // A low MCP probability is a model guess; a verified endpoint, introspected
+  // tools or a passing health check outweigh it (auth-gated remotes score low).
+  if (
+    !verified &&
+    typeof s.mcpProbability === 'number' &&
+    s.mcpProbability < NOT_MCP_FLOOR
+  )
     reasons.push('not-mcp');
   if (
     s.triageVerdict === 'reject' &&
