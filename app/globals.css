@@ -5119,12 +5119,6 @@ nav[aria-label="Table of contents"] {
   color: var(--text-secondary);
   line-height: 1.5;
 }
-.listing-visibility-notice-reasons {
-  margin: 0.5rem 0 0;
-  padding-left: 1.1rem;
-  font-size: 0.85rem;
-  color: var(--text-secondary);
-}
 .listing-visibility-notice-cta {
   margin-top: 0.75rem;
   font-size: 0.85rem;

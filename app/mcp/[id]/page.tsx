@@ -822,7 +822,6 @@ export default async function MCPDetail({
             serverId={server.id}
             status={server.status}
             staleFlaggedAt={server.staleFlaggedAt}
-            staleReasons={signals.staleReasons}
             ownerVerified={server.ownerVerified}
           />
 
