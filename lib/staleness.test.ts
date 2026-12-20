@@ -7,6 +7,7 @@ import {
   isRepoAlive,
   mayHideListing,
   pendingAutoRemoveReason,
+  reassessAfterTriage,
   STALE_GRACE_MS,
   type StalenessInput,
   shouldAutoRemove,
@@ -106,6 +107,21 @@ describe('isRepoAlive', () => {
     expect(isRepoAlive(null, 'healthy')).toBe(true);
     expect(isRepoAlive('unknown', 'archived')).toBe(true);
     expect(isRepoAlive(null, 'offline')).toBe(false);
+  });
+});
+
+describe('reassessAfterTriage', () => {
+  it('reassesses a live listing after any verdict, not only a reject', () => {
+    // An approve has to count: a listing flagged not-mcp on an early low
+    // score stayed hidden for a week after Jev re-scored it at 93%.
+    expect(reassessAfterTriage(true, 'approve')).toBe(true);
+    expect(reassessAfterTriage(true, 'reject')).toBe(true);
+    expect(reassessAfterTriage(true, 'review')).toBe(true);
+  });
+
+  it('leaves the weekly window alone when Jev gave no answer or the listing is not live', () => {
+    expect(reassessAfterTriage(true, null)).toBe(false);
+    expect(reassessAfterTriage(false, 'approve')).toBe(false);
   });
 });
 

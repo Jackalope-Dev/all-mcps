@@ -75,6 +75,7 @@ import {
   mayHideListing,
   parseStaleReasons,
   pendingAutoRemoveReason,
+  reassessAfterTriage,
   type StalenessInput,
   shouldAutoRemove,
 } from '../../../../lib/staleness';
@@ -828,9 +829,7 @@ export async function POST(req: Request) {
                 triageConfidence: triage.verdictConfidence,
               }
             : {}),
-          // A reject on a live listing can hide it (lib/staleness.ts
-          // 'jev-reject'); reassess on the next pass rather than next week.
-          ...(isActive && triage.verdict === 'reject'
+          ...(reassessAfterTriage(isActive, triage.verdict)
             ? { staleCheckedAt: null }
             : {}),
         }),

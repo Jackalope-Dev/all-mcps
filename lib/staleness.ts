@@ -299,6 +299,21 @@ export function assessStaleness(s: StalenessInput): StaleReason[] {
   return [...reasons, ...security];
 }
 
+/**
+ * Whether a fresh Jev verdict on a listing should have the stale rules look
+ * at it on the next pass instead of waiting out the weekly window. Any answer
+ * on a live listing does: the verdict and the MCP probability written with it
+ * are inputs to 'not-mcp' and 'jev-reject', so a reject can hide the listing
+ * and an approve can clear a flag an earlier, lower score raised. Without
+ * this an approved listing stayed hidden for up to a week.
+ */
+export function reassessAfterTriage(
+  isActive: boolean,
+  verdict: string | null,
+): boolean {
+  return isActive && verdict !== null;
+}
+
 /** Whether a flagged listing has served its grace period and may be removed without a human. */
 export function shouldAutoRemove(
   reasons: StaleReason[],
