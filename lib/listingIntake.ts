@@ -2,7 +2,7 @@ import type { drizzle } from 'drizzle-orm/d1';
 import { reports } from '../db/schema';
 import { DEFAULT_SUBMIT_CATEGORY, normalizeCategory } from './categories';
 import { classifyCategory } from './categoryClassifier';
-import { endpointOwner } from './endpointOwnership';
+import { endpointOwner, isGenericGatewayEndpoint } from './endpointOwnership';
 import { isGenericWebsite } from './genericWebsite';
 import { getGithubToken, githubApiHeaders } from './githubAuth';
 import { policyFlags } from './listingPolicy';
@@ -442,6 +442,9 @@ export async function prepareListingIntake(
   const ownerOf = endpointOwner(db);
   const claimed: { owner: ExistingListingMatch | null } = { owner: null };
   const noteOwner = async (u: string) => {
+    // Skipped by discovery, but not a sign of a duplicate: five unrelated Apify
+    // actors were reported as copies of the one listing that stored it.
+    if (isGenericGatewayEndpoint(u)) return true;
     const owner = await ownerOf(u).catch(() => null);
     if (owner && !claimed.owner) claimed.owner = owner;
     return owner !== null;
