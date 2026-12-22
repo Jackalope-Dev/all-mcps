@@ -42,7 +42,11 @@ import {
   listingRenderChanged,
   refreshListingPages,
 } from '../../../../lib/listingPageRefresh';
-import { callMcpEndpoint, partialScanOf } from '../../../../lib/mcpIntrospect';
+import {
+  callMcpEndpoint,
+  partialScanOf,
+  toToolDefinitions,
+} from '../../../../lib/mcpIntrospect';
 import {
   npmPackageFor,
   packageOwnership,
@@ -410,11 +414,7 @@ async function checkListing(
           introspection.tools.length > 0
         ) {
           liveToolsPartial = partialScanOf(introspection);
-          liveTools = introspection.tools.map((t) => ({
-            name: t.name,
-            description: t.description,
-            parameters: t.inputSchema,
-          }));
+          liveTools = toToolDefinitions(introspection.tools);
           toolsJson = JSON.stringify(liveTools);
           toolsSource = 'introspected';
           toolsError = null;
@@ -488,11 +488,7 @@ async function checkListing(
         remoteIntrospection.tools.length > 0
       ) {
         liveToolsPartial = partialScanOf(remoteIntrospection);
-        liveTools = remoteIntrospection.tools.map((t) => ({
-          name: t.name,
-          description: t.description,
-          parameters: t.inputSchema,
-        }));
+        liveTools = toToolDefinitions(remoteIntrospection.tools);
         toolsJson = JSON.stringify(liveTools);
         toolsSource = 'introspected';
         toolsError = null;
@@ -647,11 +643,7 @@ async function checkListing(
       remoteEndpointHealthy = true;
       if (handshake.ok && handshake.tools && handshake.tools.length > 0) {
         liveToolsPartial = partialScanOf(handshake);
-        liveTools = handshake.tools.map((t) => ({
-          name: t.name,
-          description: t.description,
-          parameters: t.inputSchema,
-        }));
+        liveTools = toToolDefinitions(handshake.tools);
         toolsJson = JSON.stringify(liveTools);
         toolsSource = 'introspected';
         toolsError = null;
