@@ -7,7 +7,11 @@ import {
   type EndpointProbeOutcome,
   nextBackoffState,
 } from './endpointBackoff';
-import { callMcpEndpoint, type McpTool } from './mcpIntrospect';
+import {
+  callMcpEndpoint,
+  type McpTool,
+  toToolDefinitions,
+} from './mcpIntrospect';
 import { upsertSignals } from './signalStore';
 import { isSafeSubmissionUrl } from './urlSafety';
 
@@ -27,13 +31,7 @@ export function liveToolsJson(outcome: {
   tools?: McpTool[];
 }): string | null {
   if (!outcome.ok || !outcome.tools?.length) return null;
-  return JSON.stringify(
-    outcome.tools.map((t) => ({
-      name: t.name,
-      description: t.description,
-      parameters: t.inputSchema,
-    })),
-  );
+  return JSON.stringify(toToolDefinitions(outcome.tools));
 }
 
 /** The hosted endpoint the health cron handshakes for this listing, if any. */

@@ -1,5 +1,5 @@
 import { HEALTH_CHECK_USER_AGENT, parseRetryAfter } from './endpointBackoff';
-import type { PartialToolScan } from './securityProfile';
+import type { PartialToolScan, ToolDefinition } from './securityProfile';
 import { isSafeSubmissionUrl, safeFetch } from './urlSafety';
 
 /**
@@ -15,7 +15,41 @@ export type McpTool = {
   name: string;
   description?: string;
   inputSchema?: unknown;
+  annotations?: ToolDefinition['annotations'];
 };
+
+const TOOL_HINTS = [
+  'readOnlyHint',
+  'destructiveHint',
+  'openWorldHint',
+] as const;
+
+/** The hints the security profile reads, dropping anything that isn't a boolean. */
+function toolAnnotations(raw: unknown): ToolDefinition['annotations'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const source = raw as Record<string, unknown>;
+  const hints: NonNullable<ToolDefinition['annotations']> = {};
+  for (const key of TOOL_HINTS) {
+    const value = source[key];
+    if (typeof value === 'boolean') hints[key] = value;
+  }
+  return Object.keys(hints).length > 0 ? hints : undefined;
+}
+
+/**
+ * Handshake tools in the shape servers.tools stores and the security profile
+ * reads. Every handshake path goes through here, so none of them can drop the
+ * annotations: without them a tool the server marks destructive is listed as
+ * read-only whenever its name and description don't give it away.
+ */
+export function toToolDefinitions(tools: McpTool[]): ToolDefinition[] {
+  return tools.map((t) => ({
+    name: t.name,
+    description: t.description,
+    parameters: t.inputSchema,
+    ...(t.annotations ? { annotations: t.annotations } : {}),
+  }));
+}
 
 const PROTOCOL_VERSION = '2025-06-18';
 const CLIENT_INFO = { name: 'AllMCPs Inspector', version: '1.0.0' };
@@ -390,11 +424,15 @@ export async function callMcpEndpoint(
 
     const tools =
       method === 'tools/list' && Array.isArray(result?.tools)
-        ? (result.tools as any[]).map((t) => ({
-            name: String(t.name),
-            description: t.description ? String(t.description) : undefined,
-            inputSchema: t.inputSchema,
-          }))
+        ? (result.tools as any[]).map((t) => {
+            const annotations = toolAnnotations(t.annotations);
+            return {
+              name: String(t.name),
+              description: t.description ? String(t.description) : undefined,
+              inputSchema: t.inputSchema,
+              ...(annotations ? { annotations } : {}),
+            };
+          })
         : undefined;
 
     return {
@@ -435,7 +473,7 @@ export function partialScanOf(r: McpResult): PartialToolScan | undefined {
 
 /**
  * An open endpoint's tools as the servers.tools JSON the health cron writes
- * (name, description, parameters), or null when it needs auth or listed none.
+ * (name, description, parameters, annotations), or null when it needs auth or listed none.
  * Used at intake and endpoint discovery so pending listings carry their tool
  * names: the brochure check (lib/listingPolicy.ts) reads them, and before
  * this a pending hosted listing had none, so Holos33 passed it. Never throws.
@@ -444,13 +482,7 @@ export async function introspectToolsJson(url: string): Promise<string | null> {
   try {
     const r = await callMcpEndpoint(url, { method: 'tools/list' });
     if (!r.ok || !r.tools?.length) return null;
-    return JSON.stringify(
-      r.tools.map((t) => ({
-        name: t.name,
-        description: t.description,
-        parameters: t.inputSchema,
-      })),
-    );
+    return JSON.stringify(toToolDefinitions(r.tools));
   } catch {
     return null;
   }

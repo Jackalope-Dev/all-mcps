@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { callMcpEndpoint, partialScanOf } from './mcpIntrospect';
+import {
+  callMcpEndpoint,
+  introspectToolsJson,
+  partialScanOf,
+  toToolDefinitions,
+} from './mcpIntrospect';
+import { buildSecurityProfile } from './securityProfile';
 
 const URL = 'https://mcp.example.com/mcp';
 
@@ -286,5 +292,64 @@ describe('callMcpEndpoint tools/list pagination', () => {
     expect(calls).toHaveLength(1);
     expect(r.tools).toBeUndefined();
     expect(r.result).toMatchObject({ nextCursor: 'next' });
+  });
+});
+
+describe('tool annotations', () => {
+  // A dispatcher whose name and description don't say that it can write.
+  const dispatcher = {
+    name: 'scan_callTool',
+    description: 'Invoke one discovered capability by exact name.',
+    inputSchema: { type: 'object' },
+  };
+  const listTools = (tools: unknown[]) =>
+    respondWith(
+      () =>
+        new Response(
+          JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools } }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+    );
+
+  it('carries the hints from the handshake into the security profile', async () => {
+    listTools([
+      {
+        ...dispatcher,
+        annotations: { readOnlyHint: false, destructiveHint: true },
+      },
+    ]);
+    const r = await callMcpEndpoint(URL);
+    const profile = buildSecurityProfile(
+      toToolDefinitions(r.tools ?? []),
+      undefined,
+      new Date(0),
+    );
+    expect(profile.capabilities).toEqual(['destructive', 'writes']);
+    expect(profile.annotatedTools).toBe(1);
+  });
+
+  it('stores only boolean hints', async () => {
+    listTools([
+      {
+        ...dispatcher,
+        annotations: {
+          title: 'Call a tool',
+          readOnlyHint: 'yes',
+          openWorldHint: true,
+        },
+      },
+    ]);
+    const stored = JSON.parse((await introspectToolsJson(URL)) as string);
+    expect(stored[0].annotations).toEqual({ openWorldHint: true });
+  });
+
+  it('adds nothing for a tool without usable hints', async () => {
+    listTools([dispatcher, { ...dispatcher, name: 'b', annotations: null }]);
+    const stored = JSON.parse((await introspectToolsJson(URL)) as string);
+    expect(stored[0]).not.toHaveProperty('annotations');
+    expect(stored[1]).not.toHaveProperty('annotations');
   });
 });
