@@ -16,7 +16,7 @@ import { CopyBlock } from '../../../../components/ui/CopyBlock';
 import { SignInGate } from '../../../../components/ui/SignInGate';
 import { loginPath, SignInLink } from '../../../../components/ui/SignInLink';
 import { toast } from '../../../../components/ui/Toast';
-import { badgeTargetUrl } from '../../../../lib/badgeLink';
+import { badgeGeneratorHref, badgeTargetUrl } from '../../../../lib/badgeLink';
 import {
   getApexDomain,
   getDnsProviderLinks,
@@ -436,7 +436,7 @@ Then commit and push your changes to GitHub. Once pushed, call the verification 
             View listing
           </Link>
           <Link
-            href="/badge-generator"
+            href={badgeGeneratorHref(serverId)}
             style={{
               padding: '0.75rem 1.5rem',
               border: '1px solid var(--border-color)',
@@ -549,7 +549,7 @@ Then commit and push your changes to GitHub. Once pushed, call the verification 
             View listing
           </Link>
           <Link
-            href="/badge-generator"
+            href={badgeGeneratorHref(serverId)}
             style={{
               padding: '0.75rem 1.5rem',
               border: '1px solid var(--border-color)',

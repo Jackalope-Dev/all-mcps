@@ -73,6 +73,7 @@ import {
   PRICING_MODEL_LABELS,
   PRICING_MODELS,
 } from '@/lib/serverEnums';
+import { badgeGeneratorHref } from '../../lib/badgeLink';
 import { type Hue, statusHueClass } from '../../lib/palette';
 
 /** One hue per metric, shared by the portfolio summary, per-listing stat
@@ -2243,7 +2244,9 @@ function ListingSetupSteps({
             ? 'Premium website links are marked rel="sponsored". Embed the free badge on your site for a dofollow link.'
             : 'Embed the free dofollow badge on your site to unlock SEO value.',
       actionLabel: server.websiteBacklinkOk ? undefined : 'Get badge code',
-      href: server.websiteBacklinkOk ? undefined : '/badge-generator',
+      href: server.websiteBacklinkOk
+        ? undefined
+        : badgeGeneratorHref(server.id),
     },
     {
       id: 'status',
@@ -2515,7 +2518,7 @@ function BacklinkStatus({ server }: { server: Server }) {
           Get badge instructions →
         </Link>
         <Link
-          href="/badge-generator"
+          href={badgeGeneratorHref(server.id)}
           className="btn btn-secondary"
           style={{ fontSize: '0.825rem', padding: '0.45rem 0.85rem' }}
         >

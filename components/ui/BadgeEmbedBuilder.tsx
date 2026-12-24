@@ -40,10 +40,8 @@ export function BadgeEmbedBuilder({
   const viewerId = useViewerId();
 
   // Server selection state
-  const [customId, setCustomId] = useState(serverId || 'allmcps-server');
-  const [selectedServerName, setSelectedServerName] = useState(
-    serverName || 'AllMCPs Server',
-  );
+  const [customId, setCustomId] = useState(serverId);
+  const [selectedServerName, setSelectedServerName] = useState(serverName);
 
   // Autocomplete search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -112,9 +110,12 @@ export function BadgeEmbedBuilder({
     setDropdownOpen(false);
   };
 
-  const cleanId =
-    encodeURIComponent(customId.trim().replace(/[^a-zA-Z0-9_.-]/g, '')) ||
-    'allmcps-server';
+  // Empty until a listing is chosen. It must not fall back to a sample listing:
+  // owners copied that snippet, and a badge linking to another listing never
+  // earns theirs the dofollow website link.
+  const cleanId = encodeURIComponent(
+    customId.trim().replace(/[^a-zA-Z0-9_.-]/g, ''),
+  );
   // Origin is read after mount so SSR and first client render match
   // (reading window during render caused a hydration mismatch).
   const [baseUrl, setBaseUrl] = useState('https://allmcps.com');
@@ -165,23 +166,27 @@ export function BadgeEmbedBuilder({
               <span className="tl-step">1</span> Server
             </h2>
 
-            <div className="bdg-selected">
-              <ServerAvatar name={selectedServerName} size={36} />
-              <div className="bdg-selected-text">
-                <span className="bdg-selected-name">{selectedServerName}</span>
-                <span className="bdg-selected-id">{cleanId}</span>
+            {cleanId ? (
+              <div className="bdg-selected">
+                <ServerAvatar name={selectedServerName} size={36} />
+                <div className="bdg-selected-text">
+                  <span className="bdg-selected-name">
+                    {selectedServerName}
+                  </span>
+                  <span className="bdg-selected-id">{cleanId}</span>
+                </div>
+                <a
+                  href={`/mcp/${cleanId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="tl-icon-btn"
+                  aria-label="View listing (opens in new tab)"
+                  title="View listing"
+                >
+                  <ExternalLink size={15} />
+                </a>
               </div>
-              <a
-                href={`/mcp/${cleanId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="tl-icon-btn"
-                aria-label="View listing (opens in new tab)"
-                title="View listing"
-              >
-                <ExternalLink size={15} />
-              </a>
-            </div>
+            ) : null}
 
             <div ref={searchContainerRef} className="tl-picker">
               <div className="tl-picker-input">
@@ -268,7 +273,7 @@ export function BadgeEmbedBuilder({
                   const val = e.target.value;
                   setCustomId(val);
                   setSelectedServerName(
-                    val ? parseServerName(val).displayName : 'Custom Server',
+                    val ? parseServerName(val).displayName : '',
                   );
                 }}
                 className="tl-input is-mono"
@@ -354,36 +359,44 @@ export function BadgeEmbedBuilder({
           <h2 id="bdg-copy" className="tl-pane-title">
             <span className="tl-step">3</span> Preview &amp; copy
           </h2>
-          <div
-            className={`bdg-preview ${badgeTheme === 'light' ? 'bdg-preview--light' : ''}`}
-          >
-            {/* biome-ignore lint/performance/noImgElement: live SVG badge from our API, sized by the chosen style. */}
-            <img
-              key={`${cleanId}${queryString}`}
-              src={`/api/badge/${cleanId}${queryString}`}
-              alt={`${selectedServerName} AllMCPs Badge`}
-              style={{ height: `${badgeHeight}px`, maxWidth: '100%' }}
-            />
-          </div>
+          {cleanId ? (
+            <>
+              <div
+                className={`bdg-preview ${badgeTheme === 'light' ? 'bdg-preview--light' : ''}`}
+              >
+                {/* biome-ignore lint/performance/noImgElement: live SVG badge from our API, sized by the chosen style. */}
+                <img
+                  key={`${cleanId}${queryString}`}
+                  src={`/api/badge/${cleanId}${queryString}`}
+                  alt={`${selectedServerName} AllMCPs Badge`}
+                  style={{ height: `${badgeHeight}px`, maxWidth: '100%' }}
+                />
+              </div>
 
-          <CodePanel
-            title="Markdown · README.md"
-            code={markdownSnippet}
-            language="text"
-            highlight={false}
-            onCopied={() =>
-              trackShare({ method: 'copy_markdown', serverId: cleanId })
-            }
-          />
-          <CodePanel
-            title="HTML · website or blog"
-            code={htmlSnippet}
-            language="text"
-            highlight={false}
-            onCopied={() =>
-              trackShare({ method: 'copy_html', serverId: cleanId })
-            }
-          />
+              <CodePanel
+                title="Markdown · README.md"
+                code={markdownSnippet}
+                language="text"
+                highlight={false}
+                onCopied={() =>
+                  trackShare({ method: 'copy_markdown', serverId: cleanId })
+                }
+              />
+              <CodePanel
+                title="HTML · website or blog"
+                code={htmlSnippet}
+                language="text"
+                highlight={false}
+                onCopied={() =>
+                  trackShare({ method: 'copy_html', serverId: cleanId })
+                }
+              />
+            </>
+          ) : (
+            <p className="tl-label-opt">
+              Choose your server in step 1 to get its badge code.
+            </p>
+          )}
 
           <ul className="bdg-notes">
             <li>
@@ -425,28 +438,30 @@ export function BadgeEmbedBuilder({
             </li>
           </ul>
 
-          <div className="bdg-claim">
-            <div>
-              <p className="bdg-claim-title">
-                Own <code>{cleanId}</code>?
-              </p>
-              <p className="bdg-claim-sub">
-                Claim this listing to get your Verified owner badge, manage
-                description &amp; logo, and earn reciprocal SEO backlinks.
-              </p>
+          {cleanId ? (
+            <div className="bdg-claim">
+              <div>
+                <p className="bdg-claim-title">
+                  Own <code>{cleanId}</code>?
+                </p>
+                <p className="bdg-claim-sub">
+                  Claim this listing to get your Verified owner badge, manage
+                  description &amp; logo, and earn reciprocal SEO backlinks.
+                </p>
+              </div>
+              <div className="tl-actions">
+                <a
+                  href={`/mcp/${cleanId}/claim`}
+                  className="btn btn-primary btn-sm"
+                >
+                  Claim &amp; verify
+                </a>
+                <a href={`/mcp/${cleanId}`} className="btn btn-ghost btn-sm">
+                  View listing
+                </a>
+              </div>
             </div>
-            <div className="tl-actions">
-              <a
-                href={`/mcp/${cleanId}/claim`}
-                className="btn btn-primary btn-sm"
-              >
-                Claim &amp; verify
-              </a>
-              <a href={`/mcp/${cleanId}`} className="btn btn-ghost btn-sm">
-                View listing
-              </a>
-            </div>
-          </div>
+          ) : null}
         </section>
       </div>
     </div>
