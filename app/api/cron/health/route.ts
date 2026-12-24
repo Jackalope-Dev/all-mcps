@@ -525,6 +525,11 @@ async function checkListing(
     try {
       const siteRes = await fetch(server.websiteUrl, {
         method: 'GET',
+        // Some hosts answer 403 to a request with no User-Agent, which read as
+        // "badge removed". Same identity as the claim checks.
+        headers: {
+          'User-Agent': 'AllMCPs-Verification/1.0 (+https://allmcps.com)',
+        },
         signal: AbortSignal.timeout(10000),
       });
       websiteBacklinkOk =

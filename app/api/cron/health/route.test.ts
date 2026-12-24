@@ -482,3 +482,30 @@ describe('health cron partial tools/list scans', () => {
     expect(s.toolsChangedAt).toBeNull();
   });
 });
+
+describe('health cron website badge check', () => {
+  it('identifies itself, so sites that refuse anonymous requests keep their credit', async () => {
+    const SITE = 'https://badge.example.com/';
+    insertServer('badged', { website_url: SITE });
+    const other = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        if (String(input) !== SITE) return other(input, init);
+        if (!new Headers(init?.headers).get('User-Agent')) {
+          return new Response('Forbidden', { status: 403 });
+        }
+        return new Response(
+          '<a href="https://allmcps.com/mcp/badged">AllMCPs</a>',
+          { headers: { 'Content-Type': 'text/html' } },
+        );
+      }),
+    );
+    await run();
+    expect(
+      sqlite
+        .prepare("SELECT website_backlink_ok FROM servers WHERE id = 'badged'")
+        .get(),
+    ).toEqual({ website_backlink_ok: 1 });
+  });
+});
