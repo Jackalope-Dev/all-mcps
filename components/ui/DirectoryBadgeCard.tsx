@@ -3,7 +3,7 @@
 import { Check, Copy, ExternalLink, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { badgeTargetUrl } from '../../lib/badgeLink';
+import { badgeGeneratorHref, badgeTargetUrl } from '../../lib/badgeLink';
 import { useViewerId } from '../../lib/clientSession';
 
 interface DirectoryBadgeCardProps {
@@ -84,7 +84,7 @@ export function DirectoryBadgeCard({
           </h2>
         </div>
         <Link
-          href="/badge-generator"
+          href={badgeGeneratorHref(serverId)}
           className="btn btn-secondary"
           style={{
             fontSize: '0.78rem',
