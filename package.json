@@ -41,20 +41,20 @@
   "dependencies": {
     "@auth/core": "^0.41.3",
     "@auth/drizzle-adapter": "^1.11.3",
-    "@cf-wasm/photon": "^0.4.0",
+    "@cf-wasm/photon": "^0.4.2",
     "@coinbase/x402": "2.1.0",
     "@lopebase/adapter": "^0.4.2",
-    "@marsidev/react-turnstile": "^1.6.4",
+    "@marsidev/react-turnstile": "^1.7.0",
     "@react-email/components": "^1.0.12",
-    "@x402/core": "2.33.0",
-    "@x402/evm": "2.33.0",
-    "@x402/extensions": "2.33.0",
+    "@x402/core": "2.34.0",
+    "@x402/evm": "2.34.0",
+    "@x402/extensions": "2.34.0",
     "drizzle-orm": "^0.45.4",
     "gpt-tokenizer": "^4.1.2",
     "gray-matter": "^4.0.3",
     "jimp": "^1.6.1",
-    "lucide-react": "^1.88.0",
-    "mppx": "0.22.7",
+    "lucide-react": "^1.94.0",
+    "mppx": "0.23.5",
     "next": "16.4.6",
     "next-auth": "^5.0.0-beta.32",
     "react": "^19.3.1",
@@ -63,8 +63,8 @@
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
     "remark-gfm": "^4.0.1",
-    "resend": "^6.42.0",
-    "stripe": "^23.2.0",
+    "resend": "^6.48.0",
+    "stripe": "^23.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -90,10 +90,10 @@
     "wrangler": "4.171.0"
   },
   "optionalDependencies": {
-    "@biomejs/cli-win32-x64": "^2.6.10",
-    "@rolldown/binding-win32-x64-msvc": "^1.4.0",
-    "@typescript/typescript-win32-x64": "^7.0.2",
-    "lefthook-windows-x64": "^2.3.2",
+    "@biomejs/cli-win32-x64": "^2.6.11",
+    "@rolldown/binding-win32-x64-msvc": "^1.5.1",
+    "@typescript/typescript-win32-x64": "^7.1.2",
+    "lefthook-windows-x64": "^2.3.3",
     "lightningcss-win32-x64-msvc": "^1.33.0"
   },
   "comments": {
