@@ -173,6 +173,8 @@ export default async function StateOfMcpPage() {
   const healthyShare = pct(healthy, stats.total);
 
   const citation = `AllMCPs. "State of MCP: Model Context Protocol Ecosystem Statistics." Updated ${updated}. ${PAGE_URL} (CC BY 4.0)`;
+  const markdownCitation = `[State of MCP: Live Ecosystem Statistics (${fmt(listed)} servers)](${PAGE_URL}) — AllMCPs (updated ${updated})`;
+  const htmlCitation = `<a href="${PAGE_URL}">State of MCP: Live Model Context Protocol Ecosystem Statistics</a> (AllMCPs, updated ${updated})`;
 
   // Every figure in these answers is computed, so they stay true as the index changes.
   const faqs = [
@@ -566,6 +568,13 @@ export default async function StateOfMcpPage() {
             ))}
             .
           </p>
+          <p className="som-note">
+            Audit your own MCP setup with our free tools:{' '}
+            <Link href="/tools/config-auditor">MCP Config Auditor</Link>,{' '}
+            <Link href="/tools/token-calculator">Token Cost Calculator</Link>,{' '}
+            <Link href="/tools/protocol-inspector">Protocol Inspector</Link>,
+            and <Link href="/tools/openapi-to-mcp">OpenAPI to MCP</Link>.
+          </p>
         </Section>
 
         <section
@@ -597,10 +606,24 @@ export default async function StateOfMcpPage() {
           </p>
           <CopyBlock
             code={citation}
-            title="Citation"
+            title="Plain text citation"
             language="text"
             snippetType="state_of_mcp_citation"
             toastMessage="Citation copied"
+          />
+          <CopyBlock
+            code={markdownCitation}
+            title="Markdown link (blog / README / newsletter)"
+            language="markdown"
+            snippetType="state_of_mcp_citation_md"
+            toastMessage="Markdown citation copied"
+          />
+          <CopyBlock
+            code={htmlCitation}
+            title="HTML link"
+            language="html"
+            snippetType="state_of_mcp_citation_html"
+            toastMessage="HTML citation copied"
           />
           <p>
             Research built on this data:{' '}

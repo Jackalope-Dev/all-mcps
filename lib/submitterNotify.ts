@@ -80,7 +80,7 @@ export async function notifySubmitter(
       heading: s.agent
         ? `Agent Submission Received: ${s.name}`
         : `Submission Received: ${s.name}`,
-      message: `${s.agent ? 'Your AI agent has submitted' : 'Thank you for submitting'} "${s.name}" to AllMCPs! Your listing is currently queued for review. You can get verified immediately by adding your official AllMCPs badge to your repository or website.${
+      message: `${s.agent ? 'Your AI agent has submitted' : 'Thank you for submitting'} "${s.name}" to AllMCPs! Your listing is currently queued for review. You can get verified immediately by adding an AllMCPs badge or link to your repository or docs site (linking from your project website or docs also unlocks a verified dofollow link back to your site).${
         s.agent
           ? ''
           : `
