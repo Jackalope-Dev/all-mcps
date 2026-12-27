@@ -33,6 +33,10 @@ export function DirectoryBadgeCard({
 
   const markdownSnippet = `[![AllMCPs](${badgeSrc})](${targetUrl})`;
   const htmlSnippet = `<a href="${targetUrl}"><img src="${badgeSrc}" alt="${serverName} on AllMCPs" /></a>`;
+  // Plain text HTML link for docs sites (Mintlify, Docusaurus, Starlight, etc.)
+  // that prefer clean text over an SVG badge — still recognized by
+  // websiteHasReciprocalBadge (lib/verification.ts).
+  const docsLinkSnippet = `<a href="${targetUrl}">Install ${serverName} MCP Server on AllMCPs</a>`;
 
   const copySnippet = async (text: string, key: string) => {
     try {
@@ -107,9 +111,10 @@ export function DirectoryBadgeCard({
           lineHeight: 1.5,
         }}
       >
-        Showcase your server listing on GitHub or your project documentation.
-        Embed this dynamic SVG badge to highlight official listing status and
-        live engagement.
+        Showcase your server on GitHub or your project documentation. Adding a
+        live badge or plain link on your own website or docs page automatically
+        unlocks a verified dofollow link back to your site (rechecked by our
+        health monitor).
       </p>
 
       {/* Style Toggle */}
@@ -324,6 +329,64 @@ export function DirectoryBadgeCard({
             }}
           >
             {htmlSnippet}
+          </code>
+        </div>
+        {/* Plain Docs Link Snippet */}
+        <div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: '0.35rem',
+            }}
+          >
+            <span
+              style={{
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                color: 'var(--text-primary)',
+              }}
+            >
+              Plain Link (Docs / Website / MDX)
+            </span>
+            <button
+              type="button"
+              onClick={() => copySnippet(docsLinkSnippet, 'docs-link')}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: 'var(--accent-color)',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.25rem',
+              }}
+            >
+              {copiedKey === 'docs-link' ? (
+                <Check size={12} />
+              ) : (
+                <Copy size={12} />
+              )}
+              {copiedKey === 'docs-link' ? 'Copied' : 'Copy Link'}
+            </button>
+          </div>
+          <code
+            style={{
+              display: 'block',
+              fontSize: '0.78rem',
+              padding: '0.6rem 0.8rem',
+              borderRadius: '6px',
+              background: 'var(--bg-muted)',
+              border: '1px solid var(--border-color)',
+              color: 'var(--text-primary)',
+              wordBreak: 'break-all',
+              fontFamily: 'monospace',
+            }}
+          >
+            {docsLinkSnippet}
           </code>
         </div>
       </div>
