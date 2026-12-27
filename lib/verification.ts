@@ -329,3 +329,21 @@ export async function verifyGithubReadme(
     reason: 'Could not fetch README from GitHub (main/master).',
   };
 }
+
+/**
+ * The admin's manual switch for the website backlink, which is what makes the
+ * listing's website link dofollow. It flips that flag, not the Verified
+ * aggregate: a listing already verified by its README badge read as "on", so
+ * the switch could only ever turn the website backlink off (OnlyDNS, Dec 2026).
+ * The aggregate stays on while the README badge holds.
+ */
+export function toggleWebsiteBacklink(row: {
+  websiteBacklinkOk: boolean | null;
+  readmeBadgeOk: boolean | null;
+}): { websiteBacklinkOk: boolean; reciprocalBadgeOk: boolean } {
+  const websiteBacklinkOk = !row.websiteBacklinkOk;
+  return {
+    websiteBacklinkOk,
+    reciprocalBadgeOk: websiteBacklinkOk || Boolean(row.readmeBadgeOk),
+  };
+}
