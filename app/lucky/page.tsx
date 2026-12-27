@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   title: 'Feeling Lucky? Discover Random MCP Servers',
   description:
     'Spin the AllMCPs arcade to discover random and hidden-gem Model Context Protocol (MCP) servers for Claude, Cursor, and other AI agents.',
+  robots: { index: false, follow: true },
   alternates: { canonical: `${SITE}/lucky` },
   openGraph: {
     images: [

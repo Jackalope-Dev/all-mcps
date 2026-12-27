@@ -14,7 +14,7 @@ import { indexableListingSql } from './listingIndexability';
  * update demoted. Those hubs stay browsable as noindex,follow and leave the
  * sitemap, and return on their own once enough listings qualify.
  */
-export const MIN_INDEXABLE_LISTINGS_PER_HUB = 5;
+export const MIN_INDEXABLE_LISTINGS_PER_HUB = 8;
 
 export type HubCounts = {
   /** Indexable listings per raw category value. */
@@ -98,9 +98,9 @@ async function fetchHubCounts(): Promise<HubCounts> {
   }
 }
 
-// v2: v1 entries may hold a cached null (a failed read, or the build, which
-// has no D1), which made every hub render rescan the catalog uncached.
-const getCachedHubCounts = unstable_cache(fetchHubCounts, ['hub-counts-v2'], {
+// v3: bumped after raising listing + hub indexability thresholds (Dec 27 2026)
+// so stale cached counts do not keep thin hubs in the core sitemap.
+const getCachedHubCounts = unstable_cache(fetchHubCounts, ['hub-counts-v3'], {
   revalidate: 3600,
 });
 

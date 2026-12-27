@@ -39,7 +39,7 @@ function staticEntry(
 ): MetadataRoute.Sitemap[number] {
   const lastMod = STATIC_PAGE_LASTMOD[path] ?? '2026-08-01';
   return {
-    url: path === '/' ? BASE : `${BASE}${path}`,
+    url: path === '/' ? `${BASE}/` : `${BASE}${path}`,
     lastModified: safeDateISO(lastMod),
     changeFrequency,
     priority,
@@ -96,7 +96,6 @@ export async function buildCoreSitemap(
     staticEntry('/stack', 'weekly', 0.9),
     staticEntry('/compare', 'weekly', 0.9),
     staticEntry('/tags', 'weekly', 0.9),
-    staticEntry('/lucky', 'daily', 0.9),
     staticEntry('/advertise', 'weekly', 0.85),
   ];
 

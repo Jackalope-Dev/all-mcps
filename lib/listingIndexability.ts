@@ -23,6 +23,16 @@ import { servers } from '../db/schema';
  *   count next to real GitHub stars, the repo must be alive, generic slugs
  *   need strong traction, and duplicates of one project index once.
  *
+ * - Dec 27 2026: GSC showed only 5 submitted pages indexed (1,671 Discovered -
+ *   currently not indexed; 434 Crawled - currently not indexed) while the
+ *   listings sitemap had crept back up from 1,171 to 2,077 URLs as ai-content
+ *   enriched more 100-star repos and 0-star npm packages. Crawl budget sat at
+ *   ~32 HTML pages/day (96% Refresh). Raised the bar again: strong traction
+ *   needs >= 2,500 stars (or >= 100k npm downloads with >= 50 stars), ordinary
+ *   traction needs >= 500 stars (or >= 50 stars with >= 25k downloads), and
+ *   submitted GitHub repos need >= 50 stars. Official and Verified-owner
+ *   listings still qualify immediately with a writeup.
+ *
  * Do not lower these thresholds to inflate the indexed page count. Recovery
  * from a spam demotion needs a smaller, clearly better indexed set, not more.
  *
@@ -33,13 +43,12 @@ import { servers } from '../db/schema';
  *  4. it has our own writeup (aiDoc), its repo is not archived, and one of:
  *     - trusted: Official (admin-checked vendor evidence) or Verified owner
  *       (an approved ownership claim);
- *     - strong traction: >= 1000 GitHub stars or >= 20k npm downloads/month,
- *       which also clears a generic slug;
+ *     - strong traction: >= 2500 GitHub stars, or >= 50 stars with >= 100k npm
+ *       downloads/month, which also clears a generic slug;
  *     - traction (not under a generic slug): proof it runs, a commit in the
- *       last 12 months, and >= 100 stars or >= 10 stars with >= 5k downloads;
+ *       last 12 months, and >= 500 stars or >= 50 stars with >= 25k downloads;
  *     - human-submitted (approved via /submit, not ingested) with proof it
- *       runs, not offline, and not a near-starless GitHub repo (one-person
- *       batches of generated repos come in that way).
+ *       runs, not offline, and not a low-star GitHub repo (< 50 stars).
  *
  * "Proof it runs" means we saw it work: a live tools/list (toolsSource
  * 'introspected'), a sandbox run that started and asked for keys
@@ -56,16 +65,18 @@ import { servers } from '../db/schema';
  * (SQL: hubs, IndexNow cron, llms.txt, related links) must agree;
  * listingIndexability.test.ts runs both over the same rows.
  */
-const STRONG_GITHUB_STARS = 1000;
-const STRONG_NPM_DOWNLOADS = 20000;
-const TRACTION_GITHUB_STARS = 100;
-/** npm downloads count only next to some GitHub stars: downloads alone are mostly mirrors and scanners. */
-const TRACTION_DOWNLOADS_MIN_STARS = 10;
-const TRACTION_NPM_DOWNLOADS = 5000;
+const STRONG_GITHUB_STARS = 2500;
+/** Even high npm download counts need real GitHub stars to rule out mirror/scanner noise. */
+const STRONG_DOWNLOADS_MIN_STARS = 50;
+const STRONG_NPM_DOWNLOADS = 100000;
+const TRACTION_GITHUB_STARS = 500;
+/** npm downloads count only next to real GitHub stars: downloads alone are mostly mirrors and scanners. */
+const TRACTION_DOWNLOADS_MIN_STARS = 50;
+const TRACTION_NPM_DOWNLOADS = 25000;
 /** A repo with no commit in this long is treated as dead unless its traction is strong. */
 const REPO_ALIVE_WINDOW_MS = 365 * 24 * 60 * 60 * 1000;
-/** A human-submitted GitHub repo below this many stars needs another signal. */
-const SUBMITTED_GITHUB_MIN_STARS = 10;
+/** A human-submitted GitHub repo below this many stars needs another signal (or Official/Verified owner). */
+const SUBMITTED_GITHUB_MIN_STARS = 50;
 /** A remote endpoint seen healthy this recently still counts as proof it runs. */
 const REMOTE_HEALTHY_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -139,7 +150,6 @@ export const SEARCH_TRAFFIC_LISTINGS: ReadonlySet<string> = new Set([
   'linkedin-mcp-by-talktohumans',
   'liquidiction-liquidiction-mcp',
   'louis030195-easy-obsidian-mcp',
-  'mcp-162',
   'mcpware-pagecast',
   'mikechao-metmuseum-mcp',
   'mkturner74-botverse-mcp',
@@ -220,7 +230,10 @@ export function listingIndexVerdict(s: IndexabilityInput): IndexVerdict {
 
   const stars = s.githubStars ?? 0;
   const downloads = s.npmDownloads ?? 0;
-  if (stars >= STRONG_GITHUB_STARS || downloads >= STRONG_NPM_DOWNLOADS) {
+  if (
+    stars >= STRONG_GITHUB_STARS ||
+    (stars >= STRONG_DOWNLOADS_MIN_STARS && downloads >= STRONG_NPM_DOWNLOADS)
+  ) {
     return yes('strong-traction');
   }
   if (isGenericSlug(s.id, s.name)) return no('generic-slug');
@@ -396,7 +409,7 @@ export function indexableListingSql(): SQL {
   const healthySince = nowSec - REMOTE_HEALTHY_WINDOW_MS / 1000;
   const aliveSince = nowSec - REPO_ALIVE_WINDOW_MS / 1000;
   const verifiedRun = sql`(${servers.toolsSource} = 'introspected' OR ${servers.installNeedsConfig} IS NOT NULL OR coalesce(${servers.remoteEndpointHealthy}, 0) = 1 OR coalesce(${servers.remoteEndpointHealthyAt}, 0) >= ${num(healthySince)})`;
-  const strong = sql`(${stars} >= ${num(STRONG_GITHUB_STARS)} OR ${downloads} >= ${num(STRONG_NPM_DOWNLOADS)})`;
+  const strong = sql`(${stars} >= ${num(STRONG_GITHUB_STARS)} OR (${stars} >= ${num(STRONG_DOWNLOADS_MIN_STARS)} AND ${downloads} >= ${num(STRONG_NPM_DOWNLOADS)}))`;
   const name = sql`trim(coalesce(${servers.name}, ''))`;
   const numbered = sql`((${servers.id} GLOB 'mcp-[0-9]*' AND substr(${servers.id}, 5) NOT GLOB '*[^0-9]*') OR (${servers.id} GLOB 'mcp-server-[0-9]*' AND substr(${servers.id}, 12) NOT GLOB '*[^0-9]*') OR (${servers.id} GLOB 'server-[0-9]*' AND substr(${servers.id}, 8) NOT GLOB '*[^0-9]*'))`;
   const genericSlug = sql`((${numbered} AND lower(${name}) <> ${servers.id}) OR (${servers.id} GLOB '*-[0-9]' AND NOT ${name} GLOB ('*' || substr(${servers.id}, -1))) OR (${servers.id} GLOB '*-[0-9][0-9]' AND NOT ${name} GLOB ('*' || substr(${servers.id}, -2))))`;

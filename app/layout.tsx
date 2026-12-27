@@ -113,7 +113,7 @@ export const metadata: Metadata = {
     title: 'AllMCPs | Directory for Model Context Protocol Servers',
     description:
       'Discover and install Model Context Protocol (MCP) servers to give your AI agents superpowers. Browse MCP servers across 50+ categories.',
-    url: 'https://allmcps.com',
+    url: 'https://allmcps.com/',
     siteName: 'AllMCPs',
     locale: 'en_US',
     type: 'website',

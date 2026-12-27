@@ -78,7 +78,7 @@ type TagIndex = {
  * vocabulary and each one is confirmed per listing by Jev
  * (lib/tagClassifier.ts), so the bar sits a little above the hubs' 5.
  */
-const MIN_INDEXABLE_LISTINGS_PER_TAG = 8;
+const MIN_INDEXABLE_LISTINGS_PER_TAG = 15;
 /**
  * Near-universal tags say nothing about their listings. Runtime tags
  * (Python, Node.js…) are exempt: "Python MCP servers" is a real search even
@@ -122,8 +122,8 @@ const TAG_INDEX_IDS_CAP = TAG_MAX_PAGES * HUB_PAGE_SIZE;
  * those walks and D1 was reset for exceeding its CPU limit. One walk now
  * builds this index, kept stale-while-revalidate per colo and in R2.
  */
-// v4: ids cap raised from 60 to 300 for tag pagination.
-const TAG_INDEX_CACHE_KEY = 'tag-index/v4';
+// v5: bumped after raising listing + tag indexability thresholds (Dec 27 2026).
+const TAG_INDEX_CACHE_KEY = 'tag-index/v5';
 const TAG_INDEX_CACHE = {
   freshMs: 60 * 60 * 1000,
   // A week, not a day: a run of failed reloads (D1 overloaded) should keep

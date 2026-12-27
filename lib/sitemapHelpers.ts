@@ -146,7 +146,6 @@ export const STATIC_PAGE_LASTMOD: Record<string, string> = {
   '/tags': '2026-10-22',
   '/best/seo': '2026-12-16',
   '/mcp-for-seo': '2026-08-23',
-  '/lucky': '2026-10-14',
   '/advertise': '2026-11-05',
   '/best/figma': '2026-11-11',
   '/best/obsidian': '2026-11-11',
@@ -387,7 +386,7 @@ class SitemapSummaryUnavailable extends Error {}
  * Fresh for an hour; an older copy (up to a week) is served at once while one
  * background rescan per isolate per minute refreshes it.
  */
-const SITEMAP_SUMMARY_CACHE_KEY = 'sitemap-summary/v4';
+const SITEMAP_SUMMARY_CACHE_KEY = 'sitemap-summary/v5';
 const SITEMAP_SUMMARY_CACHE = {
   freshMs: SITEMAP_CACHE_SECONDS * 1000,
   maxAgeSeconds: 7 * 24 * 60 * 60,
@@ -441,7 +440,7 @@ let lastGoodSummary: SitemapSummary | null = null;
  * isolate for the whole cooldown (seen 2026-11-10). Raw JSON, no date
  * reviving: lastmod values stay strings.
  */
-const SHARED_SUMMARY_KEY = 'app-cache/sitemap-summary/v3-last-good';
+const SHARED_SUMMARY_KEY = 'app-cache/sitemap-summary/v4-last-good';
 /** Each isolate refreshes the shared copy at most this often. */
 const SHARED_WRITE_INTERVAL_MS = 30 * 60 * 1000;
 let sharedWrittenAt = 0;

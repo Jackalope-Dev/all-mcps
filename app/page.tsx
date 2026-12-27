@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   description:
     'Find and install MCP servers for Claude, Cursor, and other AI agents. Search thousands of listings by the job you need done.',
   alternates: {
-    canonical: 'https://allmcps.com',
+    canonical: 'https://allmcps.com/',
   },
   openGraph: {
     images: [
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
     title: 'AllMCPs - Discover & Install MCP Servers for AI Agents',
     description:
       'Find and install MCP servers for Claude, Cursor, and other AI agents. Search thousands of listings by the job you need done.',
-    url: 'https://allmcps.com',
+    url: 'https://allmcps.com/',
     // Page-level `openGraph` fully replaces (doesn't merge with) the root
     // layout's — Next.js metadata merging is shallow per-segment — so `type`
     // has to be repeated here or the homepage silently loses og:type.
@@ -111,7 +111,7 @@ export default async function Home() {
     name: 'AllMCPs — Model Context Protocol Server Directory',
     description:
       'Structured export of every active MCP (Model Context Protocol) server on AllMCPs, with categories, descriptions, install identifiers, and directory links.',
-    url: 'https://allmcps.com',
+    url: 'https://allmcps.com/',
     license: 'https://creativecommons.org/publicdomain/zero/1.0/',
     keywords: [
       'Model Context Protocol',

@@ -94,7 +94,7 @@ beforeAll(() => {
     // Every row has a writeup and strong traction, so llms.txt keeps the
     // indexable ones (lib/listingIndexability.ts): all but the archived repo.
     `INSERT INTO servers (id, name, url, description, category, status, health_status, stale_flagged_at, views, copies, upvotes, ai_doc, github_stars)
-     VALUES (?, ?, ?, 'A server.', '💻 Developer Tools', ?, ?, ?, ?, 0, 0, 'Our writeup.', 2000)`,
+     VALUES (?, ?, ?, 'A server.', '💻 Developer Tools', ?, ?, ?, ?, 0, 0, 'Our writeup.', 3000)`,
   );
   for (const [id, status, health, flagged, views] of ROWS) {
     insert.run(

@@ -81,7 +81,7 @@ beforeAll(() => {
         `Server ${id}.`,
         DEV,
         JSON.stringify(tags),
-        indexable ? 1500 : 0,
+        indexable ? 3000 : 0,
         indexable ? 'Our writeup.' : null,
       );
     }
