@@ -71,6 +71,7 @@ import { getAppUrl } from '../../../../lib/stripe';
 import { blockSubmitter } from '../../../../lib/submitterBlocks';
 import { classifyTags } from '../../../../lib/tagClassifier';
 import { isSafeSubmissionUrl, normalizeUrl } from '../../../../lib/urlSafety';
+import { toggleWebsiteBacklink } from '../../../../lib/verification';
 import { websiteUrlEditPatch } from '../../../../lib/websiteUrlEdit';
 
 const actionSchema = z.object({
@@ -191,6 +192,150 @@ const MESSAGES: Record<string, string> = {
   dismiss_report: 'Report dismissed.',
   block_submitter: 'Submitter blocked.',
 };
+
+/**
+ * Regenerates a listing's summary, overview, use cases, features, FAQ and
+ * writeup from its current description, README and tools, and stores them.
+ * The "Enrich" button and an approved owner edit both run it.
+ */
+async function rewriteListingContent(
+  db: ReturnType<typeof drizzle>,
+  server: typeof servers.$inferSelect,
+) {
+  const parsedUrl = parseGithubUrl(server.url);
+  let readme: string | null = null;
+  if (parsedUrl) {
+    const token = await getGithubToken();
+    readme = await fetchGithubReadme(
+      parsedUrl.owner,
+      parsedUrl.repo,
+      token,
+      parsedUrl,
+    );
+  }
+  if (!readme && server.description) {
+    readme = server.description;
+  }
+
+  const tools = parseServerTools(server.tools);
+  const outcome = await generateListingContent({
+    name: server.name,
+    category: server.category || '',
+    url: server.url,
+    description: cleanListingDescription(server.description || ''),
+    readme: readme || '',
+    tools,
+    remoteEndpointUrl: server.remoteEndpointUrl,
+  });
+
+  if (outcome.status !== 'ok')
+    return { ok: false as const, reason: outcome.reason };
+
+  const content = outcome.content;
+  const now = new Date();
+
+  const updates: Record<string, any> = {
+    aiSummary: content.summary,
+    aiOverview: content.overview || null,
+    aiUseCases: content.useCases.length
+      ? JSON.stringify(content.useCases)
+      : null,
+    aiFeatures: content.features.length
+      ? JSON.stringify(content.features)
+      : null,
+    aiFaq: content.faq.length ? JSON.stringify(content.faq) : null,
+    aiEnvVars: content.envVars.length ? JSON.stringify(content.envVars) : null,
+    aiFaqAt: now,
+    aiEnrichedAt: now,
+  };
+  // The Documentation block. This action generated a new writeup and
+  // dropped it, so the block kept describing the old README while
+  // aiEnrichedAt: now held the cron's own rewrite back another 30 days
+  // (Winly, Dec 2026). An empty doc means the model's writeup was
+  // rejected (lib/aiContent.ts clampDoc): keep the one already live.
+  if (content.doc) {
+    updates.aiDoc = content.doc;
+    updates.aiDocAt = now;
+  }
+  // Fill only, as in the ai-content cron: regenerating the copy must not
+  // replace pricing or auth an owner or admin set.
+  if (content.pricingModel && !server.pricingModel)
+    updates.pricingModel = content.pricingModel;
+  if (content.authType && !server.authType) updates.authType = content.authType;
+  if (content.license) updates.license = content.license;
+  if (content.compatibleClients && content.compatibleClients.length > 0) {
+    updates.compatibleClients = JSON.stringify(content.compatibleClients);
+  }
+  if (content.category && server.category === DEFAULT_SUBMIT_CATEGORY) {
+    updates.category = content.category;
+  }
+
+  updates.installExtractedAt = now;
+  const install = content.install;
+  const owner = {
+    setupSource: server.setupSource,
+    installSource: await readInstallSource(db, server.id),
+  };
+  if (!mayReplaceInstall(owner, 'llm')) {
+    // The registry's, owner's or admin's install stays (lib/installSource.ts).
+  } else if (install) {
+    updates.installSource = 'llm';
+    updates.installKind = install.kind;
+    updates.installCommand =
+      install.kind === 'stdio' ? (install.command ?? null) : null;
+    updates.installArgs =
+      install.kind === 'stdio' && install.args && install.args.length > 0
+        ? JSON.stringify(install.args)
+        : null;
+    updates.installPackage = install.package ?? null;
+    updates.installConfidence = install.confidence;
+  } else {
+    updates.installKind = null;
+    updates.installCommand = null;
+    updates.installArgs = null;
+    updates.installPackage = null;
+    updates.installConfidence = null;
+    updates.installSource = null;
+  }
+
+  // Fixed-vocabulary tags, confirmed by Jev (lib/tagClassifier.ts);
+  // null means Jev was unavailable, so existing tags stay.
+  const tags = await classifyTags({
+    name: server.name,
+    description: server.description,
+    url: server.url,
+    aiSummary: content.summary,
+    aiOverview: content.overview,
+    tools: server.tools,
+    installKind:
+      'installKind' in updates ? updates.installKind : server.installKind,
+    installCommand:
+      'installCommand' in updates
+        ? updates.installCommand
+        : server.installCommand,
+    remoteEndpointUrl: server.remoteEndpointUrl,
+  });
+  if (tags) updates.tags = JSON.stringify(tags);
+
+  await updateServerAndInstallSource(db, server.id, updates);
+  return { ok: true as const, content, tags };
+}
+
+/** Rewrites the generated text from the row an approved edit just stored. */
+async function rewriteApprovedEdit(db: ReturnType<typeof drizzle>, id: string) {
+  try {
+    const [server] = await db
+      .select()
+      .from(servers)
+      .where(eq(servers.id, id))
+      .limit(1);
+    if (!server) return;
+    const rewrite = await rewriteListingContent(db, server);
+    if (rewrite.ok) refreshListingPageInBackground(id);
+  } catch (error) {
+    console.error('Rewrite after approved edit failed:', id, error);
+  }
+}
 
 export async function POST(req: Request) {
   try {
@@ -674,129 +819,14 @@ export async function POST(req: Request) {
           { status: 404 },
         );
 
-      const parsedUrl = parseGithubUrl(server.url);
-      let readme: string | null = null;
-      if (parsedUrl) {
-        const token = await getGithubToken();
-        readme = await fetchGithubReadme(
-          parsedUrl.owner,
-          parsedUrl.repo,
-          token,
-          parsedUrl,
-        );
-      }
-      if (!readme && server.description) {
-        readme = server.description;
-      }
-
-      const tools = parseServerTools(server.tools);
-      const outcome = await generateListingContent({
-        name: server.name,
-        category: server.category || '',
-        url: server.url,
-        description: cleanListingDescription(server.description || ''),
-        readme: readme || '',
-        tools,
-        remoteEndpointUrl: server.remoteEndpointUrl,
-      });
-
-      if (outcome.status !== 'ok') {
+      const rewrite = await rewriteListingContent(db, server);
+      if (!rewrite.ok) {
         return NextResponse.json(
-          { error: `AI enrichment failed: ${outcome.reason}` },
+          { error: `AI enrichment failed: ${rewrite.reason}` },
           { status: 500 },
         );
       }
-
-      const content = outcome.content;
-      const now = new Date();
-
-      const updates: Record<string, any> = {
-        aiSummary: content.summary,
-        aiOverview: content.overview || null,
-        aiUseCases: content.useCases.length
-          ? JSON.stringify(content.useCases)
-          : null,
-        aiFeatures: content.features.length
-          ? JSON.stringify(content.features)
-          : null,
-        aiFaq: content.faq.length ? JSON.stringify(content.faq) : null,
-        aiEnvVars: content.envVars.length
-          ? JSON.stringify(content.envVars)
-          : null,
-        aiFaqAt: now,
-        aiEnrichedAt: now,
-      };
-      // The Documentation block. This action generated a new writeup and
-      // dropped it, so the block kept describing the old README while
-      // aiEnrichedAt: now held the cron's own rewrite back another 30 days
-      // (Winly, Dec 2026). An empty doc means the model's writeup was
-      // rejected (lib/aiContent.ts clampDoc): keep the one already live.
-      if (content.doc) {
-        updates.aiDoc = content.doc;
-        updates.aiDocAt = now;
-      }
-      // Fill only, as in the ai-content cron: regenerating the copy must not
-      // replace pricing or auth an owner or admin set.
-      if (content.pricingModel && !server.pricingModel)
-        updates.pricingModel = content.pricingModel;
-      if (content.authType && !server.authType)
-        updates.authType = content.authType;
-      if (content.license) updates.license = content.license;
-      if (content.compatibleClients && content.compatibleClients.length > 0) {
-        updates.compatibleClients = JSON.stringify(content.compatibleClients);
-      }
-      if (content.category && server.category === DEFAULT_SUBMIT_CATEGORY) {
-        updates.category = content.category;
-      }
-
-      updates.installExtractedAt = now;
-      const install = content.install;
-      const owner = {
-        setupSource: server.setupSource,
-        installSource: await readInstallSource(db, id),
-      };
-      if (!mayReplaceInstall(owner, 'llm')) {
-        // The registry's, owner's or admin's install stays (lib/installSource.ts).
-      } else if (install) {
-        updates.installSource = 'llm';
-        updates.installKind = install.kind;
-        updates.installCommand =
-          install.kind === 'stdio' ? (install.command ?? null) : null;
-        updates.installArgs =
-          install.kind === 'stdio' && install.args && install.args.length > 0
-            ? JSON.stringify(install.args)
-            : null;
-        updates.installPackage = install.package ?? null;
-        updates.installConfidence = install.confidence;
-      } else {
-        updates.installKind = null;
-        updates.installCommand = null;
-        updates.installArgs = null;
-        updates.installPackage = null;
-        updates.installConfidence = null;
-        updates.installSource = null;
-      }
-
-      // Fixed-vocabulary tags, confirmed by Jev (lib/tagClassifier.ts);
-      // null means Jev was unavailable, so existing tags stay.
-      const tags = await classifyTags({
-        name: server.name,
-        description: server.description,
-        url: server.url,
-        aiSummary: content.summary,
-        aiOverview: content.overview,
-        tools: server.tools,
-        installKind:
-          'installKind' in updates ? updates.installKind : server.installKind,
-        installCommand:
-          'installCommand' in updates
-            ? updates.installCommand
-            : server.installCommand,
-        remoteEndpointUrl: server.remoteEndpointUrl,
-      });
-      if (tags) updates.tags = JSON.stringify(tags);
-
-      await updateServerAndInstallSource(db, id, updates);
+      const { content, tags } = rewrite;
 
       refreshListingPageInBackground(id);
       return NextResponse.json({
@@ -869,8 +899,20 @@ export async function POST(req: Request) {
         // The overview, use cases, features and FAQ were written from the old
         // name, description and connection details; queue a rewrite the same
         // way a README change does.
+        // The queue holds a changed writeup until it is 30 days old, so an
+        // owner who corrected their description kept the old claims in the
+        // generated text for up to a month (eleMusic, PlanDL, Dec 2026).
+        // Rewrite it now, after the response; the queued change stays as the
+        // fallback when the model returns nothing usable.
         if (editChangesWriteupInputs(pending.proposed, server)) {
           await upsertSignals(db, id, { contentChangedAt: new Date() });
+          const rewrite = rewriteApprovedEdit(db, id);
+          try {
+            const { ctx } = getCloudflareContext();
+            ctx?.waitUntil?.(rewrite);
+          } catch {
+            await rewrite;
+          }
         }
         // The sandbox only retests on its own 7/30-day windows, so a verdict
         // on the old command ("couldn't confirm it starts") outlived the fix.
@@ -1211,7 +1253,7 @@ export async function POST(req: Request) {
     } else if (action === 'toggle_reciprocal_badge') {
       const rows = await db
         .select({
-          reciprocalBadgeOk: servers.reciprocalBadgeOk,
+          websiteBacklinkOk: servers.websiteBacklinkOk,
           readmeBadgeOk: servers.readmeBadgeOk,
         })
         .from(servers)
@@ -1222,20 +1264,13 @@ export async function POST(req: Request) {
           { error: 'Server not found.' },
           { status: 404 },
         );
-      // Manual override targets the website-backlink lever (what grants website
-      // dofollow). The aggregate keeps the independent repo README badge on the
-      // "off" path so a README-verified listing stays Verified.
-      const nextBadge = !rows[0].reciprocalBadgeOk;
-      const nextAggregate = nextBadge || rows[0].readmeBadgeOk;
-      await db
-        .update(servers)
-        .set({ websiteBacklinkOk: nextBadge, reciprocalBadgeOk: nextAggregate })
-        .where(eq(servers.id, id));
+      const next = toggleWebsiteBacklink(rows[0]);
+      await db.update(servers).set(next).where(eq(servers.id, id));
       refreshListingPageInBackground(id);
       return NextResponse.json({
         success: true,
-        message: `Reciprocal badge ${nextBadge ? 'marked active' : 'marked inactive'}.`,
-        reciprocalBadgeOk: nextAggregate,
+        message: `Website backlink ${next.websiteBacklinkOk ? 'marked verified: the website link is dofollow' : 'marked unverified: the website link is nofollow'}.`,
+        reciprocalBadgeOk: next.reciprocalBadgeOk,
       });
     } else if (action === 'check_health') {
       const rows = await db

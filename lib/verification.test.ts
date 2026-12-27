@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { badgeTargetUrl } from './badgeLink';
 import {
   readmeClaimBadgeStatus,
+  toggleWebsiteBacklink,
   verifyDnsTxt,
   verifyGithubReadme,
   verifyWebsiteHtml,
@@ -164,5 +165,28 @@ describe('website verification', () => {
     );
     expect(res.ok).toBe(false);
     expect(res.reason).toMatch(/took too long/);
+  });
+});
+
+describe('toggleWebsiteBacklink', () => {
+  it('turns the website backlink on for a listing verified by its README badge', () => {
+    expect(
+      toggleWebsiteBacklink({ websiteBacklinkOk: false, readmeBadgeOk: true }),
+    ).toEqual({ websiteBacklinkOk: true, reciprocalBadgeOk: true });
+  });
+
+  it('keeps the listing verified by its README badge when the backlink goes off', () => {
+    expect(
+      toggleWebsiteBacklink({ websiteBacklinkOk: true, readmeBadgeOk: true }),
+    ).toEqual({ websiteBacklinkOk: false, reciprocalBadgeOk: true });
+  });
+
+  it('flips both for a listing with no README badge', () => {
+    expect(
+      toggleWebsiteBacklink({ websiteBacklinkOk: null, readmeBadgeOk: null }),
+    ).toEqual({ websiteBacklinkOk: true, reciprocalBadgeOk: true });
+    expect(
+      toggleWebsiteBacklink({ websiteBacklinkOk: true, readmeBadgeOk: false }),
+    ).toEqual({ websiteBacklinkOk: false, reciprocalBadgeOk: false });
   });
 });
