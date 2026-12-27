@@ -9,9 +9,12 @@ import {
 } from './endpointBackoff';
 import {
   callMcpEndpoint,
+  type McpResult,
   type McpTool,
+  partialScanOf,
   toToolDefinitions,
 } from './mcpIntrospect';
+import { storeSecurityProfile } from './securityProfileStore';
 import { upsertSignals } from './signalStore';
 import { isSafeSubmissionUrl } from './urlSafety';
 
@@ -32,6 +35,13 @@ export function liveToolsJson(outcome: {
 }): string | null {
   if (!outcome.ok || !outcome.tools?.length) return null;
   return JSON.stringify(toToolDefinitions(outcome.tools));
+}
+
+/** This handshake's paging outcome, as the health cron stores it. */
+export function manualPartialScan(
+  outcome: Pick<McpResult, 'ok' | 'toolPagesRead' | 'toolsPartial'>,
+) {
+  return partialScanOf(outcome);
 }
 
 /** The hosted endpoint the health cron handshakes for this listing, if any. */
@@ -64,7 +74,8 @@ export async function recheckEndpointNow(
       await upsertSignals(db, row.id, CLEARED_BACKOFF);
       return { endpoint: null, healthy: null, note: 'No hosted endpoint.' };
     }
-    const outcome: EndpointProbeOutcome & { tools?: McpTool[] } =
+    const outcome: EndpointProbeOutcome &
+      Pick<McpResult, 'tools' | 'toolPagesRead' | 'toolsPartial'> =
       await callMcpEndpoint(endpoint, {
         method: 'tools/list',
       }).catch(() => ({ ok: false, error: 'Connection failed.' }));
@@ -88,6 +99,20 @@ export async function recheckEndpointNow(
           : {}),
       })
       .where(eq(servers.id, row.id));
+    // The profile beside the tools carries the "partial scan" note the page
+    // shows. Without this a manual check replaced the tools with the 20 pages
+    // read and left no note, so 800 of Bitpont's 1,253 tools read as the
+    // whole list until the health cron came round (Dec 2026).
+    if (toolsJson && outcome.tools) {
+      await storeSecurityProfile(
+        db,
+        row.id,
+        toToolDefinitions(outcome.tools),
+        undefined,
+        now,
+        { partialScan: manualPartialScan(outcome) },
+      );
+    }
     await upsertSignals(db, row.id, {
       ...state,
       // New tool text is new source material for the writeup (the ai-content
