@@ -128,11 +128,7 @@ export function HeroSection({ totalCount, featuredSlot }: HeroSectionProps) {
       <AmbientCodeBackground />
 
       <div className="container home-hero-inner">
-        <Link
-          href="/what-is-mcp"
-          className="home-hero-pill animate-in"
-          style={{ '--i': 0 } as React.CSSProperties}
-        >
+        <Link href="/what-is-mcp" className="home-hero-pill">
           <span className="home-hero-pill-dot" aria-hidden="true" />
           {countLabel ? (
             <span>
@@ -148,19 +144,14 @@ export function HeroSection({ totalCount, featuredSlot }: HeroSectionProps) {
           </span>
         </Link>
 
-        <h1
-          id="home-hero-title"
-          className="home-hero-title animate-in"
-          style={{ '--i': 1 } as React.CSSProperties}
-        >
+        {/* Paint the above-the-fold H1 and lede at opacity: 1 immediately
+            (no opacity-0 entrance animation) so mobile LCP isn't delayed. */}
+        <h1 id="home-hero-title" className="home-hero-title">
           Find the MCP server{' '}
           <span className="home-hero-title-accent">your agent needs.</span>
         </h1>
 
-        <p
-          className="home-hero-lede animate-in"
-          style={{ '--i': 2 } as React.CSSProperties}
-        >
+        <p className="home-hero-lede">
           Search by the job you need done, check what a server actually does,
           and install it in one click. Free to browse, no account needed.
         </p>

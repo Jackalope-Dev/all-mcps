@@ -1,6 +1,28 @@
 import { NextResponse } from 'next/server';
+import { comparePath, INDEXABLE_COMPARE_PAIRS } from '../../lib/comparePairs';
 
 export async function GET() {
+  // Keep only the small curated set of /mcp/<a>/vs/<b> pages crawlable.
+  // Under RFC 9309 longest-match precedence, these exact Allow rules override
+  // `Disallow: /mcp/*/vs/`, cutting off the combinatorial compare matrix that
+  // was burning ~96% of Googlebot's refresh crawl budget without breaking
+  // interactive comparison pages for humans.
+  const curatedCompareAllows = INDEXABLE_COMPARE_PAIRS.map(
+    (pair) => `Allow: ${comparePath(pair)}$`,
+  ).join('\n');
+
+  // Non-indexable listing utility sub-routes and the non-curated compare
+  // matrix. None of these are indexed (GSC confirmed only 11 pages indexed
+  // site-wide), yet Googlebot was spending almost all of its ~32 HTML
+  // crawls/day refreshing them because they answered 200 with noindex, follow.
+  const lowValueSubrouteRules = `Disallow: /mcp/*/vs/
+Disallow: /mcp/*/alternatives
+Disallow: /mcp/*/readme
+Disallow: /mcp/*/embed
+Disallow: /mcp/*/claim
+Disallow: /lucky
+${curatedCompareAllows}`;
+
   // Only real sitemaps go in Sitemap: lines. llms.txt is agent discovery content,
   // not a sitemap — listing it here confuses GSC and wastes crawl attention.
   // Child shards are listed explicitly so you can submit core/listings first in GSC.
@@ -17,6 +39,7 @@ Disallow: /browse?
 # goes to real listings. (AI crawlers keep their /api allowances below.)
 Disallow: /logos/
 Disallow: /api/
+${lowValueSubrouteRules}
 
 User-agent: ClaudeBot
 User-agent: PerplexityBot
@@ -40,6 +63,7 @@ Disallow: /verify-request
 # catalog search on D1.
 Disallow: /browse?
 Disallow: /api/browse
+${lowValueSubrouteRules}
 
 # GPTBot and Google-Extended are allowed in the group above: assistants named
 # other directories in every answer we checked, and Google-Extended also governs

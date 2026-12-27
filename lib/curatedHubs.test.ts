@@ -6,6 +6,7 @@ import {
   isCuratedHubIndexable,
   NEW_HUB_LIMIT,
 } from './curatedHubs';
+import { MIN_INDEXABLE_LISTINGS_PER_HUB } from './hubIndexability';
 
 type Row = Parameters<typeof buildCuratedHubLists>[0][number] & {
   score: number;
@@ -81,9 +82,18 @@ describe('curated hub gates', () => {
 
   it('keeps a thin or unavailable hub out of the index', () => {
     expect(isCuratedHubIndexable('official', null)).toBe(false);
-    expect(isCuratedHubIndexable('official', lists(4))).toBe(false);
-    expect(isCuratedHubIndexable('official', lists(5))).toBe(true);
-    expect(isCuratedHubIndexable('remote', lists(5))).toBe(false);
+    expect(
+      isCuratedHubIndexable(
+        'official',
+        lists(MIN_INDEXABLE_LISTINGS_PER_HUB - 1),
+      ),
+    ).toBe(false);
+    expect(
+      isCuratedHubIndexable('official', lists(MIN_INDEXABLE_LISTINGS_PER_HUB)),
+    ).toBe(true);
+    expect(
+      isCuratedHubIndexable('remote', lists(MIN_INDEXABLE_LISTINGS_PER_HUB)),
+    ).toBe(false);
   });
 
   it('pages a hub 60 listings at a time', () => {

@@ -136,7 +136,7 @@ beforeAll(() => {
       // Indexable (writeup + strong traction): related links only point at
       // listings search engines may index.
       'Our writeup.',
-      1500,
+      3000,
       JSON.stringify(r.tags ?? []),
     );
   }
