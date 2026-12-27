@@ -23,9 +23,15 @@ import { hydrateServersByIds } from '@/lib/servers';
 
 const SITE = 'https://allmcps.com';
 
-// Same hourly window as page 1 (app/categories/[slug]/page.tsx). Rendered on
-// first request, not at build: the page split needs D1's indexable verdicts.
-export const revalidate = 3600;
+// Deeper category pages change less often than page 1; 6h ISR cuts R2 rewrites
+// while keeping category page 1 hourly. Rendered on first request, not at build:
+// the page split needs D1's indexable verdicts. Empty generateStaticParams opts
+// the dynamic segment into on-demand ISR instead of per-request rendering.
+export const revalidate = 21600;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 type Params = Promise<{ slug: string; page: string }>;
 

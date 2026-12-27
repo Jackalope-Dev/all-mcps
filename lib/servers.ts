@@ -2872,7 +2872,7 @@ export async function fetchServerReadme(url: string): Promise<string | null> {
     const res = await fetch(
       `https://raw.githubusercontent.com/${gh.owner}/${gh.repo}/${ref}/${dir}README.md`,
       {
-        next: { revalidate: 3600 },
+        next: { revalidate: 86400 },
       },
     );
 

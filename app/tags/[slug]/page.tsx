@@ -12,10 +12,14 @@ import { getServersForTag } from '@/lib/tags';
 import { tagBySlug } from '@/lib/tagVocabulary';
 
 // getServersForTag reads the shared tag index (lib/tags.ts: one catalog walk,
-// cached per colo and in R2) and loads only the rows shown. ISR + the R2-backed
-// incrementalCache (open-next.config.ts) let the page persist across requests
-// like the other listing pages (categories/[slug], best/[topic]).
-export const revalidate = 3600;
+// cached per colo and in R2) and loads only the rows shown. 6h ISR keeps tag
+// hubs fresh while avoiding hourly crawler-driven R2 rewrites across all tags.
+// Empty generateStaticParams opts the dynamic segment into on-demand ISR.
+export const revalidate = 21600;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 export async function generateMetadata({
   params,

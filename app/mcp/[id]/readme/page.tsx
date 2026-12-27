@@ -16,8 +16,14 @@ import {
 
 const SITE = 'https://allmcps.com';
 
-// External README fetch + a D1 read — cache like the parent listing page.
-export const revalidate = 3600;
+// External README fetch + a D1 read — cache 24h like the parent listing page.
+// Empty generateStaticParams opts the dynamic segment into on-demand ISR
+// instead of per-request dynamic rendering (no-store).
+export const revalidate = 86400;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 function repoHostLabel(url: string): string {
   try {

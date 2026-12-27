@@ -45,8 +45,9 @@ const SITE = 'https://allmcps.com';
 // ISR like /mcp/[id]: without these the route rendered per request (no-store),
 // so crawlers walking the compare/alternatives matrix re-ran its D1 queries on
 // every hit (the same pair 10-14 times in 30 min, ~3-4s each) and helped push
-// D1 past its CPU limit. Pairs/ids are rendered on first request, then cached.
-export const revalidate = 3600;
+// D1 past its CPU limit. Pairs/ids are rendered on first request, then cached
+// for 24h to avoid hourly crawler-driven R2 PutObject churn on the pair matrix.
+export const revalidate = 86400;
 
 export async function generateStaticParams() {
   return [];

@@ -12,8 +12,13 @@ import { getServersForTag } from '@/lib/tags';
 
 const SITE = 'https://allmcps.com';
 
-// Same window and data source as page 1 (app/tags/[slug]/page.tsx).
-export const revalidate = 3600;
+// Deeper tag pages change less often than page 1; 12h ISR cuts R2 rewrites.
+// Empty generateStaticParams opts the dynamic segment into on-demand ISR.
+export const revalidate = 43200;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 type Params = Promise<{ slug: string; page: string }>;
 

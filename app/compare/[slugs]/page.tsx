@@ -10,9 +10,14 @@ import {
   type Server,
 } from '@/lib/servers';
 
-// No session/auth reads on this page — safe to ISR like the other listing pages
-// instead of re-querying every id from D1 on every single visit.
-export const revalidate = 3600;
+// No session/auth reads on this page — safe to ISR for 24h like the other
+// long-tail listing pages instead of re-querying D1 and rewriting R2 hourly.
+// Empty generateStaticParams opts the dynamic segment into on-demand ISR.
+export const revalidate = 86400;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 function canonicalPair(idA: string, idB: string): [string, string] {
   return idA < idB ? [idA, idB] : [idB, idA];

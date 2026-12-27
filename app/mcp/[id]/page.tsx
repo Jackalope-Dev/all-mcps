@@ -250,7 +250,7 @@ async function fetchReadme(url: string) {
       const res = await fetch(
         `https://raw.githubusercontent.com/${gh.owner}/${gh.repo}/${branch}/${dir}README.md`,
         {
-          next: { revalidate: 3600 },
+          next: { revalidate: 86400 },
           signal: AbortSignal.timeout(README_FETCH_TIMEOUT_MS),
         },
       );
@@ -271,7 +271,10 @@ async function fetchReadme(url: string) {
 // OwnerZone/ClaimHintLink, which fetch ownership client-side instead). Pages
 // beyond the 50 covered by generateStaticParams below persist cross-request
 // via the R2-backed incrementalCache configured in open-next.config.ts.
-export const revalidate = 3600;
+// 24h TTL avoids hourly crawler-driven R2 rewrites across ~30k+ listings;
+// admin edits, unpublishes, and dofollow flips still refresh immediately via
+// lib/listingPageRefresh.ts.
+export const revalidate = 86400;
 
 // Generate static params so Next.js can pre-render these pages at build time
 export async function generateStaticParams() {
