@@ -99,7 +99,7 @@ export const STATIC_PAGE_LASTMOD: Record<string, string> = {
   '/categories': '2026-10-14',
   '/best': '2026-11-11',
   '/clients': '2026-12-16',
-  '/about': '2026-11-30',
+  '/about': '2026-12-27',
   '/docs/api': '2026-12-01',
   '/blog': '2026-08-07',
   '/contact': '2026-10-14',
