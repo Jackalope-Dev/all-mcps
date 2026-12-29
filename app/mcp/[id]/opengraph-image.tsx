@@ -30,6 +30,7 @@ const SITE_ORIGIN = 'https://allmcps.com';
 type OgServer = {
   id: string;
   name: string;
+  url?: string | null;
   description: string;
   category?: string | null;
   logoUrl?: string | null;
@@ -124,6 +125,7 @@ async function loadLogoDataUri(url: string): Promise<string | null> {
 const OG_COLUMNS = {
   id: serversTable.id,
   name: serversTable.name,
+  url: serversTable.url,
   description: serversTable.description,
   category: serversTable.category,
   logoUrl: serversTable.logoUrl,
@@ -190,13 +192,10 @@ export default async function Image({
   const resolvedParams = await params;
   const server = await getServer(resolvedParams?.id || '');
 
-  // Format title and repo name cleanly
-  const rawTitle = server ? server.name : 'Model Context Protocol Server';
-  const cleanTitle = rawTitle.includes('/')
-    ? rawTitle.split('/').pop()?.replace(/[-_]+/g, ' ') || rawTitle
-    : rawTitle;
-  const displayTitleRaw =
-    cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1);
+  // Same title the page shows (keeps "runnerID", "iCloud" as written).
+  const displayTitleRaw = server
+    ? parseServerName(server.name, server.url ?? undefined).displayName
+    : 'Model Context Protocol Server';
 
   const rawDesc = server
     ? cleanListingDescription(server.description)

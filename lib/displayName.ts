@@ -77,8 +77,16 @@ const TITLE_ACRONYMS = new Set([
   'gcp',
 ]);
 
+/**
+ * A word that starts lowercase and has a capital later is a deliberate brand
+ * spelling ("runnerID", "iCloud", "eBay", "macOS"): capitalizing it gives
+ * "RunnerID" / "ICloud", which owners ask us to correct.
+ */
+const LOWER_LEAD_BRAND = /^[a-z][a-z0-9]*[A-Z]/;
+
 function titleCaseWord(word: string): string {
   if (TITLE_ACRONYMS.has(word.toLowerCase())) return word.toUpperCase();
+  if (LOWER_LEAD_BRAND.test(word)) return word;
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 

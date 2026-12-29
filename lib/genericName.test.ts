@@ -69,6 +69,13 @@ describe('parseServerName', () => {
     ).toBe('Brainscanner MCP');
     expect(parseServerName('mcp').displayName).toBe('MCP');
   });
+
+  it('keeps a lowercase-led brand spelling as written', () => {
+    expect(parseServerName('runnerID').displayName).toBe('runnerID');
+    expect(parseServerName('iCloud Mail').displayName).toBe('iCloud Mail');
+    expect(parseServerName('acme/ebay-mcp').displayName).toBe('Ebay MCP');
+    expect(parseServerName('SergeyShk/ruTS-mcp').displayName).toBe('ruTS MCP');
+  });
 });
 
 describe('deriveServerName', () => {
