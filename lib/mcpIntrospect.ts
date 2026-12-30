@@ -157,6 +157,23 @@ function errorText(error: any, status: number, fallback: string): string {
   return `${fallback} (HTTP ${status}${raw ? `, error ${raw}` : ''})`;
 }
 
+/**
+ * A server that only speaks newer protocol versions may refuse ours with a
+ * JSON-RPC error listing the ones it supports (SportQuanta, Dec 2026: HTTP 400
+ * "MCP-Protocol-Version must be 2026-07-28"). Returns the version to retry
+ * initialize with, or null. Never the version just sent, so the handshake
+ * retries at most once.
+ */
+function protocolVersionToRetry(msg: any, sent: string): string | null {
+  const supported = msg?.error?.data?.supportedProtocolVersions;
+  if (!Array.isArray(supported)) return null;
+  const versions = supported.filter(
+    (v): v is string => typeof v === 'string' && v.trim() !== '',
+  );
+  if (versions.length === 0 || versions.includes(sent)) return null;
+  return versions[0];
+}
+
 async function rpc(
   endpoint: string,
   body: object,
@@ -308,26 +325,40 @@ export async function callMcpEndpoint(
 
   const headers = opts.headers || {};
   const method = opts.method || 'tools/list';
+  // The version this probe speaks; initialize may switch it to one the
+  // server says it supports (see protocolVersionToRetry).
+  let protocolVersion = PROTOCOL_VERSION;
+  const versionHeaders = () => ({
+    'MCP-Protocol-Version': protocolVersion,
+    ...headers,
+  });
+  const initialize = () =>
+    rpc(
+      targetUrl,
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion,
+          capabilities: {},
+          clientInfo: CLIENT_INFO,
+        },
+      },
+      1,
+      versionHeaders(),
+    );
 
   try {
     // 1. initialize
     let init: Awaited<ReturnType<typeof rpc>>;
     try {
-      init = await rpc(
-        targetUrl,
-        {
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'initialize',
-          params: {
-            protocolVersion: PROTOCOL_VERSION,
-            capabilities: {},
-            clientInfo: CLIENT_INFO,
-          },
-        },
-        1,
-        headers,
-      );
+      init = await initialize();
+      const retryVersion = protocolVersionToRetry(init.msg, protocolVersion);
+      if (retryVersion) {
+        protocolVersion = retryVersion;
+        init = await initialize();
+      }
     } catch (e) {
       // A spec-compliant 401 here means "real MCP server, OAuth required" —
       // never try to complete the flow ourselves (out of scope for a health
@@ -372,7 +403,7 @@ export async function callMcpEndpoint(
           'User-Agent': HEALTH_CHECK_USER_AGENT,
           'Content-Type': 'application/json',
           Accept: 'application/json, text/event-stream',
-          'MCP-Protocol-Version': PROTOCOL_VERSION,
+          'MCP-Protocol-Version': protocolVersion,
           ...(session ? { 'Mcp-Session-Id': session } : {}),
           ...headers,
         },
@@ -391,7 +422,7 @@ export async function callMcpEndpoint(
       targetUrl,
       { jsonrpc: '2.0', id: 2, method, params: opts.params ?? {} },
       2,
-      headers,
+      versionHeaders(),
       session,
     );
     if (!call.msg)
@@ -415,7 +446,7 @@ export async function callMcpEndpoint(
       const paged = await readRemainingToolPages(
         targetUrl,
         result,
-        headers,
+        versionHeaders(),
         session,
       );
       result = paged.result;
