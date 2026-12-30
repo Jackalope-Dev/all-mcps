@@ -353,3 +353,70 @@ describe('tool annotations', () => {
     expect(stored[1]).not.toHaveProperty('annotations');
   });
 });
+
+describe('callMcpEndpoint protocol version negotiation', () => {
+  const versionError = (supported: string[]) =>
+    new Response(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        error: {
+          code: -32600,
+          message: `MCP-Protocol-Version must be ${supported[0]}.`,
+          data: { supportedProtocolVersions: supported },
+        },
+        id: null,
+      }),
+      { status: 400, headers: { 'content-type': 'application/json' } },
+    );
+
+  it('retries initialize once with a version the server supports', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(versionError(['2026-07-28']))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            error: { code: -32001, message: 'A Bearer API token is required.' },
+            id: null,
+          }),
+          {
+            status: 401,
+            headers: { 'www-authenticate': 'Bearer realm="Example API"' },
+          },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await callMcpEndpoint(URL);
+    expect(r).toMatchObject({ ok: true, authRequired: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const retry = fetchMock.mock.calls[1][1] as RequestInit;
+    expect(
+      (retry.headers as Record<string, string>)['MCP-Protocol-Version'],
+    ).toBe('2026-07-28');
+    expect(JSON.parse(String(retry.body)).params.protocolVersion).toBe(
+      '2026-07-28',
+    );
+  });
+
+  it('does not retry again when the retry is refused the same way', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(versionError(['2026-07-28']))
+      .mockResolvedValueOnce(versionError(['2026-07-28']));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await callMcpEndpoint(URL);
+    expect(r.ok).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry when the server lists the version we sent', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(versionError(['2025-06-18', '2026-07-28']));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await callMcpEndpoint(URL);
+    expect(r.ok).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
