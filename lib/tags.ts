@@ -122,8 +122,9 @@ const TAG_INDEX_IDS_CAP = TAG_MAX_PAGES * HUB_PAGE_SIZE;
  * those walks and D1 was reset for exceeding its CPU limit. One walk now
  * builds this index, kept stale-while-revalidate per colo and in R2.
  */
-// v5: bumped after raising listing + tag indexability thresholds (Dec 27 2026).
-const TAG_INDEX_CACHE_KEY = 'tag-index/v5';
+// v6: bumped after raising listing indexability thresholds and filtering
+// tag hub listing lists to indexable listings (Dec 30 2026).
+const TAG_INDEX_CACHE_KEY = 'tag-index/v6';
 const TAG_INDEX_CACHE = {
   freshMs: 60 * 60 * 1000,
   // A week, not a day: a run of failed reloads (D1 overloaded) should keep
@@ -136,12 +137,26 @@ type TagAccumulator = {
   label: string;
   count: number;
   indexable: number;
-  /** Best-first candidates; trimmed back to the cap as it grows. */
-  top: { id: string; score: number }[];
+  /** Indexable candidates, best-first; trimmed back to the cap as it grows. */
+  topIndexable: { id: string; score: number }[];
+  /** Fallback candidates when a tag has no indexable listings yet. */
+  topFallback: { id: string; score: number }[];
 };
 
 const byScoreDesc = (a: { score: number }, b: { score: number }) =>
   b.score - a.score;
+
+function pushBounded(
+  list: { id: string; score: number }[],
+  entry: { id: string; score: number },
+) {
+  list.push(entry);
+  // Stable sort keeps catalog order on ties, as the full sort did.
+  if (list.length >= TAG_INDEX_IDS_CAP * 2) {
+    list.sort(byScoreDesc);
+    list.length = TAG_INDEX_IDS_CAP;
+  }
+}
 
 async function buildTagIndex(
   pages: AsyncIterable<LightServer[]>,
@@ -159,16 +174,21 @@ async function buildTagIndex(
       for (const { slug, label } of extractTagsForServer(server)) {
         let tag = acc.get(slug);
         if (!tag) {
-          tag = { label, count: 0, indexable: 0, top: [] };
+          tag = {
+            label,
+            count: 0,
+            indexable: 0,
+            topIndexable: [],
+            topFallback: [],
+          };
           acc.set(slug, tag);
         }
         tag.count += 1;
-        if (server.indexable) tag.indexable += 1;
-        tag.top.push({ id: server.id, score });
-        // Stable sort keeps catalog order on ties, as the full sort did.
-        if (tag.top.length >= TAG_INDEX_IDS_CAP * 2) {
-          tag.top.sort(byScoreDesc);
-          tag.top.length = TAG_INDEX_IDS_CAP;
+        if (server.indexable) {
+          tag.indexable += 1;
+          pushBounded(tag.topIndexable, { id: server.id, score });
+        } else {
+          pushBounded(tag.topFallback, { id: server.id, score });
         }
       }
     }
@@ -176,11 +196,19 @@ async function buildTagIndex(
 
   const tags: TagIndex['tags'] = {};
   for (const [slug, tag] of acc) {
+    // Prefer indexable listings so tag hubs don't spend crawl budget linking
+    // noindexed stubs; fall back to all tagged listings only when none qualify.
+    const chosen =
+      hasVerdicts && tag.topIndexable.length > 0
+        ? tag.topIndexable
+        : tag.topIndexable.length > 0
+          ? [...tag.topIndexable, ...tag.topFallback]
+          : tag.topFallback;
     tags[slug] = {
       label: tag.label,
       count: tag.count,
       indexable: hasVerdicts ? tag.indexable : null,
-      ids: tag.top
+      ids: chosen
         .sort(byScoreDesc)
         .slice(0, TAG_INDEX_IDS_CAP)
         .map((t) => t.id),

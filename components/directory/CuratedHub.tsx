@@ -152,8 +152,9 @@ export async function curatedHubMetadata(
     title,
     description: copy.description,
     alternates: { canonical: url },
-    // Thin or unavailable hubs stay out of the index (lib/curatedHubs.ts).
-    ...(isCuratedHubIndexable(hub, lists)
+    // Thin or unavailable hubs, and paginated /page/2+ archives, stay out of
+    // the index while letting crawlers follow links to listings.
+    ...(page === 1 && isCuratedHubIndexable(hub, lists)
       ? {}
       : { robots: { index: false, follow: true } }),
     openGraph: {

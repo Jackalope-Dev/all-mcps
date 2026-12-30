@@ -38,6 +38,7 @@ import { ListingVisibilityNotice } from '@/components/listing/ListingVisibilityN
 import { MCP_CLIENTS } from '@/lib/clients';
 import { comparePath, curatedPairsFor } from '@/lib/comparePairs';
 import { formatReviewedAt, listingVerdict } from '@/lib/editorial';
+import { getHubCounts, isBestTopicIndexable } from '@/lib/hubIndexability';
 import { assessInstallRisk } from '@/lib/installRisk';
 import { serializeJsonLd } from '@/lib/jsonLd';
 import {
@@ -60,6 +61,7 @@ import {
   PRICING_MODEL_LABELS,
   type PricingModel,
 } from '@/lib/serverEnums';
+import { getAllTagsWithCounts } from '@/lib/tags';
 import { vocabularyTags } from '@/lib/tagVocabulary';
 import {
   boundToolsForPage,
@@ -85,6 +87,7 @@ import { AdoptionSignals } from '../../../components/ui/AdoptionSignals';
 import { CheckedAt } from '../../../components/ui/CheckedAt';
 import { ClaimHintLink } from '../../../components/ui/ClaimHintLink';
 import { CopyBlock } from '../../../components/ui/CopyBlock';
+import { DeferredLink } from '../../../components/ui/DeferredLink';
 import { DirectoryBadgeCard } from '../../../components/ui/DirectoryBadgeCard';
 import { FaqSection } from '../../../components/ui/FaqSection';
 import { FlagshipHeroBanner } from '../../../components/ui/FlagshipHeroBanner';
@@ -324,6 +327,8 @@ export default async function MCPDetail({
     reviewSummary,
     signals,
     newestInCategory,
+    hubCounts,
+    allTags,
   ] = await Promise.all([
     needsReadmeFallback ? fetchReadme(server.url) : Promise.resolve(null),
     getRelatedServers(server as any, 4),
@@ -333,6 +338,8 @@ export default async function MCPDetail({
     getServerReviews(server.id),
     getServerSignalsById(server.id),
     getNewestIndexableInCategory(server.category, RECENT_POOL_SIZE),
+    getHubCounts(),
+    getAllTagsWithCounts(),
   ]);
   // Trust tier and security card read listing_signals fields; merged here
   // rather than in getServerById so other callers don't pay for the read.
@@ -733,8 +740,12 @@ export default async function MCPDetail({
       (server.aiFeatures?.length ?? 0) > 0,
   );
   const hasRelated = Boolean(relatedServers && relatedServers.length > 0);
-  // Only fixed-vocabulary tags (lib/tagVocabulary.ts); each links to its hub.
+  // Only fixed-vocabulary tags (lib/tagVocabulary.ts); only indexable tag hubs
+  // get a crawlable link so listings don't hand Googlebot noindexed tag pages.
   const listingTags = vocabularyTags(server.tags);
+  const indexableTagSlugs = new Set(
+    allTags.filter((t) => t.indexable).map((t) => t.slug),
+  );
   const sections: ListingSection[] = [
     { id: 'install', label: 'Install' },
     { id: 'overview', label: 'Overview' },
@@ -762,9 +773,11 @@ export default async function MCPDetail({
     server.id === 'allmcps-server' || server.remoteEndpointHealthy === true;
   const showRemoteHealth =
     server.remoteEndpointHealthy != null || server.id === 'allmcps-server';
-  const best = bestTopicForCategory(server.category);
+  const rawBest = bestTopicForCategory(server.category);
+  const best =
+    rawBest && isBestTopicIndexable(rawBest, hubCounts) ? rawBest : null;
   const keywordHubs = keywordTopicsForServer(server).filter(
-    (t) => t.slug !== best?.slug,
+    (t) => t.slug !== rawBest?.slug && isBestTopicIndexable(t, hubCounts),
   );
 
   return (
@@ -813,14 +826,15 @@ export default async function MCPDetail({
                     ' If this is your project, claim it to fix the link and restore visibility.'}
                 </p>
                 {!server.ownerVerified && (
-                  <Link
-                    href={`/mcp/${server.id}/claim`}
+                  <DeferredLink
+                    href={`/mcp/${server.id}`}
+                    to={`/mcp/${server.id}/claim`}
                     rel="nofollow"
                     className="btn btn-secondary btn-sm"
                   >
                     <BadgeCheck size={14} aria-hidden="true" /> Claim this
                     listing
-                  </Link>
+                  </DeferredLink>
                 )}
               </div>
             </div>
@@ -1221,40 +1235,43 @@ export default async function MCPDetail({
                     <LifeBuoy size={15} aria-hidden="true" /> Get support
                   </OutboundLink>
                 )}
-                <Link
-                  href={`/mcp/${server.id}/readme`}
+                {/* DeferredLink keeps these interactive subroutes working for
+                    people without handing crawlers robots-disallowed URLs. */}
+                <DeferredLink
+                  href={`/mcp/${server.id}`}
+                  to={`/mcp/${server.id}/readme`}
                   rel="nofollow"
                   className="lst-menu-item"
                 >
                   <FileText size={15} aria-hidden="true" /> Full README
-                </Link>
-                {/* nofollow: alternatives pages are noindex (thin, generated
-                    per listing), so crawlers are not sent to them from every
-                    listing. Same treatment as /readme and /embed. */}
-                <Link
-                  href={`/mcp/${server.id}/alternatives`}
+                </DeferredLink>
+                <DeferredLink
+                  href={`/mcp/${server.id}`}
+                  to={`/mcp/${server.id}/alternatives`}
                   rel="nofollow"
                   className="lst-menu-item"
                 >
                   <Shuffle size={15} aria-hidden="true" /> Compare alternatives
-                </Link>
-                <Link
-                  href={`/mcp/${server.id}/embed`}
+                </DeferredLink>
+                <DeferredLink
+                  href={`/mcp/${server.id}`}
+                  to={`/mcp/${server.id}/embed`}
                   rel="nofollow"
                   className="lst-menu-item"
                 >
                   <Code2 size={15} aria-hidden="true" /> Embed widget
-                </Link>
+                </DeferredLink>
                 <span className="lst-menu-sep" aria-hidden="true" />
                 {!server.ownerVerified && (
-                  <Link
-                    href={`/mcp/${server.id}/claim`}
+                  <DeferredLink
+                    href={`/mcp/${server.id}`}
+                    to={`/mcp/${server.id}/claim`}
                     rel="nofollow"
                     className="lst-menu-item"
                   >
                     <BadgeCheck size={15} aria-hidden="true" /> Claim this
                     listing
-                  </Link>
+                  </DeferredLink>
                 )}
                 <ReportListingButton serverId={server.id} />
               </ListingMoreMenu>
@@ -1527,7 +1544,11 @@ export default async function MCPDetail({
                   <ul className="lst-tags" aria-label="Tags">
                     {listingTags.map((tag) => (
                       <li key={tag.slug} className="lst-tag">
-                        <Link href={`/tags/${tag.slug}`}>{tag.label}</Link>
+                        {indexableTagSlugs.has(tag.slug) ? (
+                          <Link href={`/tags/${tag.slug}`}>{tag.label}</Link>
+                        ) : (
+                          <span>{tag.label}</span>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -1764,13 +1785,14 @@ export default async function MCPDetail({
                     </p>
                   )}
                   <p className="lst-doc-links">
-                    <Link
-                      href={`/mcp/${server.id}/readme`}
+                    <DeferredLink
+                      href={`/mcp/${server.id}`}
+                      to={`/mcp/${server.id}/readme`}
                       rel="nofollow"
                       className="link-arrow"
                     >
                       Read the full README <ArrowRight size={14} />
-                    </Link>
+                    </DeferredLink>
                     {hasRepository && (
                       <OutboundLink
                         href={server.url}
@@ -1824,13 +1846,14 @@ export default async function MCPDetail({
                       >
                         All in {catMeta.label} <ArrowRight size={14} />
                       </Link>
-                      <Link
-                        href={`/mcp/${server.id}/alternatives`}
+                      <DeferredLink
+                        href={`/mcp/${server.id}`}
+                        to={`/mcp/${server.id}/alternatives`}
                         rel="nofollow"
                         className="link-arrow"
                       >
                         All alternatives <ArrowRight size={14} />
-                      </Link>
+                      </DeferredLink>
                     </div>
                   </header>
                   <ul className="lst-related reveal-stagger">
@@ -2175,11 +2198,15 @@ export default async function MCPDetail({
                     </li>
                   )}
                   <li>
-                    <Link href={`/mcp/${server.id}/readme`} rel="nofollow">
+                    <DeferredLink
+                      href={`/mcp/${server.id}`}
+                      to={`/mcp/${server.id}/readme`}
+                      rel="nofollow"
+                    >
                       <FileText size={14} aria-hidden="true" />
                       <span>Full README</span>
                       <ArrowRight size={12} aria-hidden="true" />
-                    </Link>
+                    </DeferredLink>
                   </li>
                 </ul>
               </div>
@@ -2201,13 +2228,14 @@ export default async function MCPDetail({
                     and place the AllMCPs badge on it — no claim needed. We
                     detect it automatically.
                   </p>
-                  <Link
-                    href={`/mcp/${server.id}/claim`}
+                  <DeferredLink
+                    href={`/mcp/${server.id}`}
+                    to={`/mcp/${server.id}/claim`}
                     rel="nofollow"
                     className="btn btn-secondary btn-sm lst-block-btn"
                   >
                     Claim this listing <ArrowRight size={14} />
-                  </Link>
+                  </DeferredLink>
                 </div>
               )}
 
@@ -2246,12 +2274,13 @@ export default async function MCPDetail({
                     </li>
                   ))}
                   <li>
-                    <Link
-                      href={`/mcp/${server.id}/alternatives`}
+                    <DeferredLink
+                      href={`/mcp/${server.id}`}
+                      to={`/mcp/${server.id}/alternatives`}
                       rel="nofollow"
                     >
                       Alternatives to {displayName}
-                    </Link>
+                    </DeferredLink>
                   </li>
                   {comparePairs.map((pair) => {
                     const otherId = pair.a === server.id ? pair.b : pair.a;

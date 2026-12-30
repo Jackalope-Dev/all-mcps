@@ -87,7 +87,7 @@ beforeAll(() => {
     'doc',
     1780000000,
     1700000000,
-    600,
+    1200,
     'introspected',
   );
   // No writeup: not indexable, but still dates its category hub.

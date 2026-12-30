@@ -98,9 +98,9 @@ async function fetchHubCounts(): Promise<HubCounts> {
   }
 }
 
-// v3: bumped after raising listing + hub indexability thresholds (Dec 27 2026)
+// v4: bumped after raising listing indexability thresholds (Dec 30 2026)
 // so stale cached counts do not keep thin hubs in the core sitemap.
-const getCachedHubCounts = unstable_cache(fetchHubCounts, ['hub-counts-v3'], {
+const getCachedHubCounts = unstable_cache(fetchHubCounts, ['hub-counts-v4'], {
   revalidate: 3600,
 });
 

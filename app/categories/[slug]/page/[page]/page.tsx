@@ -17,7 +17,6 @@ import {
   hubPagePath,
   parseHubPageParam,
 } from '@/lib/categoryPagination';
-import { getHubCounts, isCategoryHubIndexable } from '@/lib/hubIndexability';
 import { serializeJsonLd } from '@/lib/jsonLd';
 import { hydrateServersByIds } from '@/lib/servers';
 
@@ -54,12 +53,13 @@ export async function generateMetadata({
   const title = `${label} MCP Servers - Page ${r.page}`;
   const description = `Page ${r.page} of the ${label} Model Context Protocol (MCP) servers on AllMCPs, ranked by usage. Compare tools and install them in Claude, Cursor and more.`;
   const url = `${SITE}${hubPagePath(`/categories/${r.canonicalSlug}`, r.page)}`;
-  const indexable = isCategoryHubIndexable(r.category, await getHubCounts());
   return {
     title,
     description,
     alternates: { canonical: url },
-    ...(indexable ? {} : { robots: { index: false, follow: true } }),
+    // Paginated archive pages (/page/2+) stay noindex,follow: they let crawlers
+    // discover every indexable listing without competing for index slots.
+    robots: { index: false, follow: true },
     openGraph: { title: `${title} | AllMCPs`, description, url },
   };
 }

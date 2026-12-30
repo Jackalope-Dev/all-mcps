@@ -2,9 +2,12 @@ import Link from 'next/link';
 import { BrandLogo } from './BrandLogo';
 import { FooterNavSection } from './FooterNavSection';
 import { NewsletterSignupForm } from './forms/NewsletterSignupForm';
+import { DeferredLink } from './ui/DeferredLink';
 
 interface FooterLink {
   href: string;
+  /** Client-only target for robots-blocked endpoints; `href` stays crawlable. */
+  to?: string;
   label: string;
   tag?: string;
   /** Opens in a new tab (raw files, external sites). */
@@ -27,7 +30,6 @@ const COLUMNS: { heading: string; ariaLabel: string; links: FooterLink[] }[] = [
       { href: '/prompts', label: 'Agent prompts' },
       { href: '/stack', label: 'Stack builder' },
       { href: '/compare', label: 'Compare servers' },
-      { href: '/lucky', label: 'Random discovery', tag: 'New' },
     ],
   },
   {
@@ -66,7 +68,7 @@ const COLUMNS: { heading: string; ariaLabel: string; links: FooterLink[] }[] = [
       { href: '/tools/openapi-to-mcp', label: 'OpenAPI → MCP' },
       { href: '/badge-generator', label: 'Badge generator' },
       { href: '/docs/api', label: 'REST API docs' },
-      { href: '/api/mcp', label: 'Remote MCP server', external: true },
+      { href: '/docs/api', to: '/api/mcp', label: 'Remote MCP server' },
       { href: '/llms.txt', label: 'llms.txt', external: true },
       { href: '/data.json', label: 'Catalog JSON', external: true },
     ],
@@ -97,6 +99,13 @@ function FooterLinkItem({ link }: { link: FooterLink }) {
       {link.tag && <span className="footer-tag">{link.tag}</span>}
     </>
   );
+  if (link.to) {
+    return (
+      <DeferredLink href={link.href} to={link.to}>
+        {content}
+      </DeferredLink>
+    );
+  }
   if (link.external) {
     return (
       <a href={link.href} target="_blank" rel="noopener noreferrer">

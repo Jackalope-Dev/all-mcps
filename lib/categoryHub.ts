@@ -30,7 +30,7 @@ export async function getCategoryPagination(
   category: string,
 ): Promise<CategoryPagination | null> {
   return swrEdgeCache<CategoryPagination>(
-    `category-pagination/v2/${category}`,
+    `category-pagination/v3/${category}`,
     CATEGORY_PAGINATION_CACHE,
     async () => {
       const [candidates, indexableIds] = await Promise.all([

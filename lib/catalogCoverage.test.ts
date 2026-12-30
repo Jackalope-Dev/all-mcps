@@ -62,7 +62,7 @@ beforeAll(() => {
     'doc',
     tools,
     'introspected',
-    600,
+    1200,
     nowSec - DAY,
     'stdio',
     'https://x/logo.png',

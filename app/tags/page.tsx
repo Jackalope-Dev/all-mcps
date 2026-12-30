@@ -43,14 +43,14 @@ const POPULAR_TAG_LIMIT = 60;
 
 export default async function TagsIndexPage() {
   const allTags = await getAllTagsWithCounts();
-  // Bounded list: every tag hub we let search engines index, plus the most-used
-  // tags for browsing. The full list (~24k tags, nearly all one- or two-listing
-  // stubs that noindex themselves) turned this page into a crawl sink pointing
-  // Googlebot at thin pages it then had to drop.
-  const popular = new Set(
-    allTags.slice(0, POPULAR_TAG_LIMIT).map((t) => t.slug),
-  );
-  const sortedTags = allTags.filter((t) => t.indexable || popular.has(t.slug));
+  // Only indexable tag hubs get links from /tags so Googlebot isn't handed
+  // thin noindexed tag hubs; fall back to the most-used tags only when none
+  // qualify (e.g., build-time snapshot with no D1 verdicts).
+  const indexableTags = allTags.filter((t) => t.indexable);
+  const sortedTags =
+    indexableTags.length > 0
+      ? indexableTags
+      : allTags.slice(0, POPULAR_TAG_LIMIT);
 
   // Compute metrics
   const totalTagsCount = sortedTags.length;

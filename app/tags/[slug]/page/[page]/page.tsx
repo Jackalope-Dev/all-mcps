@@ -44,8 +44,9 @@ export async function generateMetadata({
   return {
     title,
     description,
-    // Same rule as page 1 and the core sitemap (lib/tags.ts isTagIndexable).
-    ...(!r.indexable ? { robots: { index: false, follow: true } } : {}),
+    // Paginated archive pages (/page/2+) stay noindex,follow so crawlers follow
+    // links to listings without burning index slots on duplicate archive titles.
+    robots: { index: false, follow: true },
     alternates: { canonical: url },
     openGraph: { title: `${title} | AllMCPs`, description, url },
   };

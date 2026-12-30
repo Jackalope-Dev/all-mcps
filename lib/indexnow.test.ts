@@ -16,7 +16,7 @@ const indexable = {
   toolsSource: 'introspected',
   installNeedsConfig: null,
   remoteEndpointHealthy: null,
-  githubStars: 600,
+  githubStars: 1200,
   npmDownloads: 8000,
   staleFlaggedAt: null,
 };

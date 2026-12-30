@@ -33,6 +33,14 @@ import { servers } from '../db/schema';
  *   submitted GitHub repos need >= 50 stars. Official and Verified-owner
  *   listings still qualify immediately with a writeup.
  *
+ * - Dec 30 2026: GSC still showed 11 indexed vs. 15,738 NOT indexed while
+ *   listings.xml carried ~1,444 URLs. Raised the bar again so Googlebot's
+ *   crawl budget concentrates on flagship, official, and verified-owner
+ *   servers: strong traction needs >= 3,000 stars (or >= 150k npm downloads
+ *   with >= 100 stars), ordinary traction needs >= 1,000 stars (or >= 100
+ *   stars with >= 50k downloads), submitted GitHub repos need >= 250 stars,
+ *   and offline listings are never indexed.
+ *
  * Do not lower these thresholds to inflate the indexed page count. Recovery
  * from a spam demotion needs a smaller, clearly better indexed set, not more.
  *
@@ -40,15 +48,15 @@ import { servers } from '../db/schema';
  *  1. it is not a known duplicate of another listing (DUPLICATE_LISTINGS);
  *  2. it is not flagged by the stale sweep (dead or deprecated, pending removal);
  *  3. it earned Google impressions on its own (SEARCH_TRAFFIC_LISTINGS); or
- *  4. it has our own writeup (aiDoc), its repo is not archived, and one of:
+ *  4. it has our own writeup (aiDoc), its repo is not archived or offline, and one of:
  *     - trusted: Official (admin-checked vendor evidence) or Verified owner
  *       (an approved ownership claim);
- *     - strong traction: >= 2500 GitHub stars, or >= 50 stars with >= 100k npm
+ *     - strong traction: >= 3000 GitHub stars, or >= 100 stars with >= 150k npm
  *       downloads/month, which also clears a generic slug;
  *     - traction (not under a generic slug): proof it runs, a commit in the
- *       last 12 months, and >= 500 stars or >= 50 stars with >= 25k downloads;
+ *       last 12 months, and >= 1000 stars or >= 100 stars with >= 50k downloads;
  *     - human-submitted (approved via /submit, not ingested) with proof it
- *       runs, not offline, and not a low-star GitHub repo (< 50 stars).
+ *       runs and not a low-star GitHub repo (< 250 stars).
  *
  * "Proof it runs" means we saw it work: a live tools/list (toolsSource
  * 'introspected'), a sandbox run that started and asked for keys
@@ -65,18 +73,18 @@ import { servers } from '../db/schema';
  * (SQL: hubs, IndexNow cron, llms.txt, related links) must agree;
  * listingIndexability.test.ts runs both over the same rows.
  */
-const STRONG_GITHUB_STARS = 2500;
+const STRONG_GITHUB_STARS = 3000;
 /** Even high npm download counts need real GitHub stars to rule out mirror/scanner noise. */
-const STRONG_DOWNLOADS_MIN_STARS = 50;
-const STRONG_NPM_DOWNLOADS = 100000;
-const TRACTION_GITHUB_STARS = 500;
+const STRONG_DOWNLOADS_MIN_STARS = 100;
+const STRONG_NPM_DOWNLOADS = 150000;
+const TRACTION_GITHUB_STARS = 1000;
 /** npm downloads count only next to real GitHub stars: downloads alone are mostly mirrors and scanners. */
-const TRACTION_DOWNLOADS_MIN_STARS = 50;
-const TRACTION_NPM_DOWNLOADS = 25000;
+const TRACTION_DOWNLOADS_MIN_STARS = 100;
+const TRACTION_NPM_DOWNLOADS = 50000;
 /** A repo with no commit in this long is treated as dead unless its traction is strong. */
 const REPO_ALIVE_WINDOW_MS = 365 * 24 * 60 * 60 * 1000;
 /** A human-submitted GitHub repo below this many stars needs another signal (or Official/Verified owner). */
-const SUBMITTED_GITHUB_MIN_STARS = 50;
+const SUBMITTED_GITHUB_MIN_STARS = 250;
 /** A remote endpoint seen healthy this recently still counts as proof it runs. */
 const REMOTE_HEALTHY_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -203,6 +211,7 @@ type NoindexReason =
   | 'stale'
   | 'no-writeup'
   | 'archived'
+  | 'offline'
   | 'generic-slug'
   | 'low-signal';
 
@@ -226,6 +235,7 @@ export function listingIndexVerdict(s: IndexabilityInput): IndexVerdict {
   if (s.id && SEARCH_TRAFFIC_LISTINGS.has(s.id)) return yes('search-traffic');
   if (!s.hasAiDoc) return no('no-writeup');
   if (s.healthStatus === 'archived') return no('archived');
+  if (s.healthStatus === 'offline') return no('offline');
   if (truthy(s.isOfficial) || truthy(s.ownerVerified)) return yes('trusted');
 
   const stars = s.githubStars ?? 0;
@@ -249,7 +259,6 @@ export function listingIndexVerdict(s: IndexabilityInput): IndexVerdict {
   if (
     truthy(s.humanSubmitted) &&
     verifiedRun &&
-    s.healthStatus !== 'offline' &&
     !(isGithubUrl(s.url) && stars < SUBMITTED_GITHUB_MIN_STARS)
   ) {
     return yes('submitted');
@@ -416,7 +425,7 @@ export function indexableListingSql(): SQL {
   const traction = sql`(${stars} >= ${num(TRACTION_GITHUB_STARS)} OR (${stars} >= ${num(TRACTION_DOWNLOADS_MIN_STARS)} AND ${downloads} >= ${num(TRACTION_NPM_DOWNLOADS)}))`;
   const alive = sql`(${servers.lastCommitAt} IS NULL OR ${servers.lastCommitAt} >= ${num(aliveSince)})`;
   const githubUrl = sql`(lower(${servers.url}) GLOB 'http*://github.com/*' OR lower(${servers.url}) GLOB 'http*://www.github.com/*')`;
-  const submitted = sql`(${servers.submitterEmail} IS NOT NULL AND ${verifiedRun} AND coalesce(${servers.healthStatus}, '') <> 'offline' AND NOT (${githubUrl} AND ${stars} < ${num(SUBMITTED_GITHUB_MIN_STARS)}))`;
+  const submitted = sql`(${servers.submitterEmail} IS NOT NULL AND ${verifiedRun} AND NOT (${githubUrl} AND ${stars} < ${num(SUBMITTED_GITHUB_MIN_STARS)}))`;
   // The ai_doc test comes last, after every rule that can already say no. It
   // is the same rule as isListingIndexable (no ai_doc: never indexable, bar
   // the search-traffic list), but ai_doc is a long text stored in overflow
@@ -430,7 +439,7 @@ export function indexableListingSql(): SQL {
     WHEN ${servers.id} IN (${idList(Object.keys(DUPLICATE_LISTINGS))}) THEN 0
     WHEN ${servers.staleFlaggedAt} IS NOT NULL THEN 0
     WHEN ${servers.id} IN (${idList(SEARCH_TRAFFIC_LISTINGS)}) THEN 1
-    WHEN coalesce(${servers.healthStatus}, '') = 'archived' THEN 0
+    WHEN coalesce(${servers.healthStatus}, '') IN ('archived', 'offline') THEN 0
     WHEN (
       coalesce(${servers.isOfficial}, 0) = 1 OR coalesce(${servers.ownerVerified}, 0) = 1
       OR ${strong}

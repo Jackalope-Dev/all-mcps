@@ -62,13 +62,23 @@ const REMOVED_LISTING_PATH =
   /^\/mcp\/[^/]+(?:\/(?:readme|alternatives|claim|embed))?$/;
 
 /**
- * A deleted listing page (or its subroutes) answers 410, not 404.
+ * Retired directory URLs that used to exist at scale before indexability and
+ * tag-vocabulary tightening: ~24k free-form `/tags/<slug>` hubs, shrunk hub
+ * pagination (`/page/N`), and legacy `/compare/<slugs>` paths. Answering 410
+ * tells Googlebot to drop them from its crawl queue instead of retrying 404s.
+ */
+const RETIRED_DIRECTORY_PATH =
+  /^(?:\/tags\/[^/]+(?:\/page\/\d+)?|\/categories\/[^/]+\/page\/\d+|\/(?:official|remote-mcp-servers)\/page\/\d+|\/compare\/[^/]+)$/;
+
+/**
+ * A deleted listing page (or its subroutes) or retired directory route answers
+ * 410, not 404.
  *
  * Active listings answer 200, merged duplicates answer 308 via
  * redirectIfListingMoved, and offline-but-claimable rows stay 200 (noindex).
- * A 404 on /mcp/<id> only happens when the listing no longer exists; 410
- * signals Googlebot to purge the URL from its index queue instead of retrying
- * it indefinitely.
+ * A 404 on /mcp/<id> (or /mcp/<id>.md), /tags/<slug>, shrunk /page/<n> hub
+ * pagination, or /compare/<slugs> means the URL is gone for good; 410 signals
+ * Googlebot to purge it instead of retrying indefinitely.
  */
 export function goneForRemovedListing(
   request: Request,
@@ -76,7 +86,11 @@ export function goneForRemovedListing(
 ): Response {
   if (response.status !== 404) return response;
   if (request.method !== 'GET' && request.method !== 'HEAD') return response;
-  if (!REMOVED_LISTING_PATH.test(new URL(request.url).pathname)) {
+  const pathname = new URL(request.url).pathname;
+  if (
+    !REMOVED_LISTING_PATH.test(pathname) &&
+    !RETIRED_DIRECTORY_PATH.test(pathname)
+  ) {
     return response;
   }
   return new Response(response.body, {

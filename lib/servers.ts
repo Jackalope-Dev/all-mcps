@@ -3575,7 +3575,7 @@ async function getRelatedRankingCandidates(
   poolLimit: number,
 ): Promise<Server[]> {
   const pool = await swrEdgeCache(
-    `related-pool/v1/${sameCategory ? 'same' : 'other'}/${current.category}`,
+    `related-pool/v2/${sameCategory ? 'same' : 'other'}/${current.category}`,
     RELATED_POOL_CACHE,
     // One extra row so dropping `current` still leaves a full pool.
     () => queryRelatedPool(db, current.category, sameCategory, poolLimit + 1),

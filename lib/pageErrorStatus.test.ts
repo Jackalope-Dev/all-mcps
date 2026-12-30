@@ -52,19 +52,26 @@ describe('goneForRemovedCompare', () => {
 });
 
 describe('goneForRemovedListing', () => {
-  it('turns 404s on deleted listing pages and subroutes into 410', () => {
+  it('turns 404s on deleted listing pages, subroutes, and retired directory paths into 410', () => {
     for (const path of [
       '/mcp/deleted-server',
+      '/mcp/deleted-server.md',
       '/mcp/deleted-server/readme',
       '/mcp/deleted-server/alternatives',
       '/mcp/deleted-server/claim',
       '/mcp/deleted-server/embed',
+      '/tags/retired-free-form-tag',
+      '/tags/python/page/9',
+      '/categories/databases/page/7',
+      '/official/page/5',
+      '/remote-mcp-servers/page/4',
+      '/compare/old-a-vs-old-b',
     ]) {
       const res = goneForRemovedListing(
         new Request(`https://allmcps.com${path}`),
         page(404),
       );
-      expect(res.status).toBe(410);
+      expect(res.status, path).toBe(410);
       expect(res.statusText).toBe('Gone');
     }
   });

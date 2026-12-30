@@ -39,35 +39,35 @@ describe('listingIndexVerdict', () => {
   });
 
   it('indexes strong traction without a verified run (requiring stars alongside npm downloads)', () => {
-    expect(reason({ githubStars: 2499 })).toBe('low-signal');
-    expect(reason({ githubStars: 2500 })).toBe('strong-traction');
+    expect(reason({ githubStars: 2999 })).toBe('low-signal');
+    expect(reason({ githubStars: 3000 })).toBe('strong-traction');
     // High npm downloads alone (mirror/scanner noise) never qualify without real stars.
-    expect(reason({ npmDownloads: 100000, githubStars: 0 })).toBe('low-signal');
-    expect(reason({ npmDownloads: 100000, githubStars: 49 })).toBe(
+    expect(reason({ npmDownloads: 150000, githubStars: 0 })).toBe('low-signal');
+    expect(reason({ npmDownloads: 150000, githubStars: 99 })).toBe(
       'low-signal',
     );
-    expect(reason({ npmDownloads: 100000, githubStars: 50 })).toBe(
+    expect(reason({ npmDownloads: 150000, githubStars: 100 })).toBe(
       'strong-traction',
     );
   });
 
   it('needs stars AND proof it runs AND a live repo for ordinary traction', () => {
-    expect(reason({ githubStars: 500 })).toBe('low-signal');
+    expect(reason({ githubStars: 1000 })).toBe('low-signal');
     expect(reason({ ...live })).toBe('low-signal');
-    expect(reason({ githubStars: 499, ...live })).toBe('low-signal');
-    expect(reason({ githubStars: 500, ...live })).toBe('traction');
-    expect(reason({ githubStars: 500, installNeedsConfig: new Date() })).toBe(
+    expect(reason({ githubStars: 999, ...live })).toBe('low-signal');
+    expect(reason({ githubStars: 1000, ...live })).toBe('traction');
+    expect(reason({ githubStars: 1000, installNeedsConfig: new Date() })).toBe(
       'traction',
     );
-    expect(reason({ githubStars: 500, remoteEndpointHealthy: 1 })).toBe(
+    expect(reason({ githubStars: 1000, remoteEndpointHealthy: 1 })).toBe(
       'traction',
     );
     // Dead repo: no commit in over a year.
-    expect(reason({ githubStars: 500, ...live, lastCommitAt: ago(400) })).toBe(
+    expect(reason({ githubStars: 1000, ...live, lastCommitAt: ago(400) })).toBe(
       'low-signal',
     );
     // Unknown commit date (not GitHub-linked, or not measured yet) is fine.
-    expect(reason({ githubStars: 500, ...live, lastCommitAt: null })).toBe(
+    expect(reason({ githubStars: 1000, ...live, lastCommitAt: null })).toBe(
       'traction',
     );
   });
@@ -75,25 +75,25 @@ describe('listingIndexVerdict', () => {
   it('does not count npm downloads without real GitHub stars', () => {
     // Low-star npm packages (mirrors/scanners) stay noindex.
     expect(reason({ npmDownloads: 1000, ...live })).toBe('low-signal');
-    expect(reason({ npmDownloads: 99999, githubStars: 49, ...live })).toBe(
+    expect(reason({ npmDownloads: 149999, githubStars: 99, ...live })).toBe(
       'low-signal',
     );
-    expect(reason({ npmDownloads: 24999, githubStars: 100, ...live })).toBe(
+    expect(reason({ npmDownloads: 49999, githubStars: 150, ...live })).toBe(
       'low-signal',
     );
-    expect(reason({ npmDownloads: 25000, githubStars: 50, ...live })).toBe(
+    expect(reason({ npmDownloads: 50000, githubStars: 100, ...live })).toBe(
       'traction',
     );
   });
 
   it('counts proof the server runs, not a README tool list', () => {
-    expect(reason({ githubStars: 500, toolsSource: 'readme' })).toBe(
+    expect(reason({ githubStars: 1000, toolsSource: 'readme' })).toBe(
       'low-signal',
     );
   });
 
   it('keeps a remote endpoint seen healthy in the last 14 days through a blip', () => {
-    const failedNow = { githubStars: 500, remoteEndpointHealthy: 0 };
+    const failedNow = { githubStars: 1000, remoteEndpointHealthy: 0 };
     expect(reason({ ...failedNow, remoteEndpointHealthyAt: ago(3) })).toBe(
       'traction',
     );
@@ -110,13 +110,16 @@ describe('listingIndexVerdict', () => {
     expect(reason(failedNow)).toBe('low-signal');
   });
 
-  it('indexes Official and Verified-owner listings that have a writeup', () => {
+  it('indexes Official and Verified-owner listings that have a writeup and are not offline', () => {
     expect(reason({ isOfficial: true })).toBe('trusted');
     expect(reason({ ownerVerified: 1 })).toBe('trusted');
     expect(reason({ ownerVerified: true, hasAiDoc: false })).toBe('no-writeup');
+    expect(reason({ isOfficial: true, healthStatus: 'offline' })).toBe(
+      'offline',
+    );
   });
 
-  it('indexes human submissions that run, unless they are a starless GitHub repo', () => {
+  it('indexes human submissions that run, unless they are a low-star GitHub repo', () => {
     const hosted = {
       humanSubmitted: true,
       url: 'https://acme.example/mcp',
@@ -126,8 +129,8 @@ describe('listingIndexVerdict', () => {
     expect(reason({ ...hosted, remoteEndpointHealthy: false })).toBe(
       'low-signal',
     );
-    expect(reason({ ...hosted, healthStatus: 'offline' })).toBe('low-signal');
-    // One-person batches of generated repos: GitHub, below 50 stars.
+    expect(reason({ ...hosted, healthStatus: 'offline' })).toBe('offline');
+    // One-person batches of generated repos: GitHub, below 250 stars.
     expect(
       reason({ ...hosted, url: 'https://github.com/someone/mcp-credit-note' }),
     ).toBe('low-signal');
@@ -135,21 +138,21 @@ describe('listingIndexVerdict', () => {
       reason({
         ...hosted,
         url: 'https://github.com/someone/small-repo',
-        githubStars: 49,
+        githubStars: 249,
       }),
     ).toBe('low-signal');
     expect(
       reason({
         ...hosted,
         url: 'https://github.com/someone/real-thing',
-        githubStars: 50,
+        githubStars: 250,
       }),
     ).toBe('submitted');
     expect(reason({ ...hosted, humanSubmitted: false })).toBe('low-signal');
   });
 
   it('noindexes generic slugs unless traction is strong or the listing is trusted', () => {
-    const solid = { githubStars: 600, ...live };
+    const solid = { githubStars: 1200, ...live };
     expect(
       reason({ ...solid, id: 'mcp-server-62', name: 'Clipform MCP' }),
     ).toBe('generic-slug');
@@ -157,16 +160,19 @@ describe('listingIndexVerdict', () => {
       'generic-slug',
     );
     expect(
-      reason({ id: 'mcp-204', name: 'Sceneview MCP', githubStars: 2600 }),
+      reason({ id: 'mcp-204', name: 'Sceneview MCP', githubStars: 3100 }),
     ).toBe('strong-traction');
     expect(
       reason({ id: 'mcp-158', name: 'Webflow MCP', isOfficial: true }),
     ).toBe('trusted');
   });
 
-  it('noindexes archived repos, stale-flagged and non-active listings', () => {
+  it('noindexes archived, offline, stale-flagged and non-active listings', () => {
     expect(reason({ githubStars: 20000, healthStatus: 'archived' })).toBe(
       'archived',
+    );
+    expect(reason({ githubStars: 20000, healthStatus: 'offline' })).toBe(
+      'offline',
     );
     expect(reason({ githubStars: 20000, staleFlagged: true })).toBe('stale');
     expect(reason({ githubStars: 20000, status: 'pending' })).toBe(
@@ -300,49 +306,50 @@ describe('indexableListingSql parity', () => {
   };
   const rows: Row[] = [
     { id: 'no-doc', aiDoc: null, stars: 50000 },
-    { id: 'strong-stars', stars: 2500 },
-    { id: 'strong-dl', stars: 50, downloads: 100000 },
+    { id: 'strong-stars', stars: 3000 },
+    { id: 'strong-dl', stars: 100, downloads: 150000 },
     { id: 'strong-dl-no-stars', stars: 10, downloads: 200000 },
-    { id: 'traction', stars: 500, toolsSource: 'introspected' },
-    { id: 'traction-no-run', stars: 500 },
+    { id: 'traction', stars: 1000, toolsSource: 'introspected' },
+    { id: 'traction-no-run', stars: 1000 },
     {
       id: 'traction-dead',
-      stars: 500,
+      stars: 1000,
       toolsSource: 'introspected',
       lastCommitAt: ago(400),
     },
     {
       id: 'traction-no-commit',
-      stars: 500,
+      stars: 1000,
       toolsSource: 'introspected',
       lastCommitAt: null,
     },
     {
       id: 'dl-low-stars',
-      stars: 49,
-      downloads: 90000,
+      stars: 99,
+      downloads: 120000,
       installNeedsConfig: new Date(),
     },
     {
       id: 'dl-ok',
-      stars: 50,
-      downloads: 25000,
+      stars: 100,
+      downloads: 50000,
       installNeedsConfig: new Date(),
     },
-    { id: 'readme-tools', stars: 600, toolsSource: 'readme' },
+    { id: 'readme-tools', stars: 1200, toolsSource: 'readme' },
     {
       id: 'remote-recent',
-      stars: 500,
+      stars: 1000,
       remoteHealthy: 0,
       remoteHealthyAt: ago(3),
     },
     {
       id: 'remote-old',
-      stars: 500,
+      stars: 1000,
       remoteHealthy: 0,
       remoteHealthyAt: ago(20),
     },
     { id: 'archived', stars: 50000, health: 'archived' },
+    { id: 'offline-official', official: 1, health: 'offline' },
     { id: 'stale', stars: 50000, staleFlaggedAt: new Date() },
     { id: 'official', official: 1 },
     { id: 'owner', ownerVerified: 1 },
@@ -364,21 +371,21 @@ describe('indexableListingSql parity', () => {
       url: 'https://github.com/a/b',
       submitterEmail: 'x@y.z',
       remoteHealthy: 1,
-      stars: 20,
+      stars: 100,
     },
     {
       id: 'submitted-gh-www',
       url: 'HTTPS://WWW.GITHUB.COM/a/b',
       submitterEmail: 'x@y.z',
       remoteHealthy: 1,
-      stars: 20,
+      stars: 100,
     },
     {
       id: 'submitted-gh-starred',
       url: 'https://github.com/a/b',
       submitterEmail: 'x@y.z',
       remoteHealthy: 1,
-      stars: 50,
+      stars: 250,
     },
     {
       id: 'submitted-no-run',
@@ -388,27 +395,37 @@ describe('indexableListingSql parity', () => {
     {
       id: 'mcp-server-62',
       name: 'Clipform MCP',
-      stars: 600,
+      stars: 1200,
       toolsSource: 'introspected',
     },
     {
       id: 'mcp-server-12306',
       name: 'mcp-server-12306',
-      stars: 600,
+      stars: 1200,
       toolsSource: 'introspected',
     },
-    { id: 'mcp-204', name: 'Sceneview MCP', stars: 2600 },
+    { id: 'mcp-204', name: 'Sceneview MCP', stars: 3100 },
     { id: 'mcp-158', name: 'Webflow MCP', official: 1 },
-    { id: 'iris-2', name: 'Iris', stars: 600, toolsSource: 'introspected' },
-    { id: 'iris-12', name: 'Iris', stars: 600, toolsSource: 'introspected' },
+    { id: 'iris-2', name: 'Iris', stars: 1200, toolsSource: 'introspected' },
+    { id: 'iris-12', name: 'Iris', stars: 1200, toolsSource: 'introspected' },
     {
       id: 'gpt-image-2-5',
       name: 'GPT Image 2.5',
-      stars: 600,
+      stars: 1200,
       toolsSource: 'introspected',
     },
-    { id: 'web3-12', name: 'Web3 12', stars: 600, toolsSource: 'introspected' },
-    { id: 'server-7', name: 'Thing', stars: 600, toolsSource: 'introspected' },
+    {
+      id: 'web3-12',
+      name: 'Web3 12',
+      stars: 1200,
+      toolsSource: 'introspected',
+    },
+    {
+      id: 'server-7',
+      name: 'Thing',
+      stars: 1200,
+      toolsSource: 'introspected',
+    },
     { id: 'posthog-posthog', stars: 40000 },
     { id: 'posthog-mcp-server', stars: 40000 },
     { id: 'jobspipe', aiDoc: null },
@@ -511,7 +528,7 @@ describe('indexableListingSql parity', () => {
   });
 
   it('isListingIndexable is the verdict flag', () => {
-    expect(isListingIndexable({ ...base, githubStars: 2500 })).toBe(true);
+    expect(isListingIndexable({ ...base, githubStars: 3000 })).toBe(true);
     expect(isListingIndexable(base)).toBe(false);
   });
 });

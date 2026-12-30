@@ -6,6 +6,7 @@ import { type CSSProperties, Fragment, type ReactNode } from 'react';
 import { serializeJsonLd } from '@/lib/jsonLd';
 import { CompareLink } from '../../../../../components/listing/CompareLink';
 import { CopyBlock } from '../../../../../components/ui/CopyBlock';
+import { DeferredLink } from '../../../../../components/ui/DeferredLink';
 import { FaqSection } from '../../../../../components/ui/FaqSection';
 import { SafeMarkdown } from '../../../../../components/ui/SafeMarkdown';
 import { ServerAvatar } from '../../../../../components/ui/ServerAvatar';
@@ -929,20 +930,22 @@ export default async function ComparePage({
         </section>
 
         <nav className="vs-more" aria-label="More comparisons">
-          <Link
-            href={`/mcp/${left.id}/alternatives`}
+          <DeferredLink
+            href={`/mcp/${left.id}`}
+            to={`/mcp/${left.id}/alternatives`}
             rel="nofollow"
             className="btn btn-secondary btn-sm"
           >
             More alternatives to {nameL}
-          </Link>
-          <Link
-            href={`/mcp/${right.id}/alternatives`}
+          </DeferredLink>
+          <DeferredLink
+            href={`/mcp/${right.id}`}
+            to={`/mcp/${right.id}/alternatives`}
             rel="nofollow"
             className="btn btn-secondary btn-sm"
           >
             More alternatives to {nameR}
-          </Link>
+          </DeferredLink>
           <Link
             href={`/categories/${categorySlug(left.category)}`}
             className="btn btn-secondary btn-sm"

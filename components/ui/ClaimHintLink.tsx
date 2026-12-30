@@ -1,9 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { trackFeatureUse } from '../../lib/gtag';
 import { fetchListingOwnership } from '../../lib/listingOwnershipClient';
+import { DeferredLink } from './DeferredLink';
 
 /**
  * Renders the "own this listing?" nudge only for confirmed non-owners. Fetched
@@ -29,13 +29,14 @@ export function ClaimHintLink({ serverId }: { serverId: string }) {
   if (!showHint) return null;
 
   return (
-    <Link
-      href={`/mcp/${serverId}/claim`}
+    <DeferredLink
+      href={`/mcp/${serverId}`}
+      to={`/mcp/${serverId}/claim`}
       rel="nofollow"
       onClick={() => trackFeatureUse('claim_listing', { server_id: serverId })}
       style={{ color: 'var(--accent-color)' }}
     >
       Own this listing? Claim it to help us verify it.
-    </Link>
+    </DeferredLink>
   );
 }

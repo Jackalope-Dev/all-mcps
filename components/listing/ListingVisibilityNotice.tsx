@@ -1,5 +1,5 @@
 import { AlertTriangle, BadgeCheck } from 'lucide-react';
-import Link from 'next/link';
+import { DeferredLink } from '../ui/DeferredLink';
 
 /**
  * Shown on a listing that is reachable by URL but not in search, browse or
@@ -40,14 +40,15 @@ export function ListingVisibilityNotice({
           not appear in search, browse or the API until it is approved.
         </p>
         {!ownerVerified && status !== 'rejected' && (
-          <Link
-            href={`/mcp/${serverId}/claim`}
+          <DeferredLink
+            href={`/mcp/${serverId}`}
+            to={`/mcp/${serverId}/claim`}
             rel="nofollow"
             className="btn btn-secondary listing-visibility-notice-cta"
           >
             <BadgeCheck size={14} aria-hidden="true" /> Own this project? Claim
             it
-          </Link>
+          </DeferredLink>
         )}
       </div>
     </div>

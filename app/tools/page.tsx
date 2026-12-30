@@ -2,6 +2,7 @@ import { ArrowRight, Dices } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type React from 'react';
+import { DeferredLink } from '@/components/ui/DeferredLink';
 import { serializeJsonLd } from '@/lib/jsonLd';
 import { TOOL_CATALOG, TOOL_GROUPS } from '../../components/tools/toolCatalog';
 
@@ -150,9 +151,13 @@ export default function ToolsHubPage() {
             <strong>Not sure where to start?</strong> Spin up a random server
             from the directory and see what MCP can do.
           </p>
-          <Link href="/lucky" className="btn btn-secondary btn-sm">
+          <DeferredLink
+            href="/browse"
+            to="/lucky"
+            className="btn btn-secondary btn-sm"
+          >
             I&apos;m feeling lucky
-          </Link>
+          </DeferredLink>
         </aside>
       </div>
     </main>
