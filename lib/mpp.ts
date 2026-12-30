@@ -63,7 +63,7 @@ export function mppStatus(env: unknown) {
 function createMppx(config: MppConfig) {
   return Mppx.create({
     methods: [
-      stripe.charge({
+      stripe.spt({
         client: getStripe(config.stripeSecretKey),
         networkId: config.networkId,
         paymentMethodTypes: ['card'],
