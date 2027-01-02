@@ -569,6 +569,26 @@ describe('checkEndpoint', () => {
     ).resolves.toEqual({ live: true, authType: 'none' });
   });
 
+  it('does not follow a metadata redirect to a private host', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/.well-known/')) {
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'http://169.254.169.254/latest/meta-data/' },
+        });
+      }
+      return new Response(handshake);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(
+      checkEndpoint('https://brainscanner.dev/mcp'),
+    ).resolves.toEqual({ live: true, authType: 'none' });
+    expect(
+      fetchMock.mock.calls.some((c) => String(c[0]).includes('169.254')),
+    ).toBe(false);
+  });
+
   it('reads a web page or a 404 as not live', async () => {
     vi.stubGlobal(
       'fetch',
