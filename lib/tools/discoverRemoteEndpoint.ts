@@ -1,5 +1,5 @@
 import { serverJsonRemotes } from '../repoManifest';
-import { isSafeSubmissionUrl } from '../urlSafety';
+import { isSafeSubmissionUrl, safeFetch } from '../urlSafety';
 import { looksLikeMcpEndpointUrl } from './parseInstallHint';
 import {
   classifyProbeResponse,
@@ -343,6 +343,10 @@ const OAUTH_METADATA_TIMEOUT_MS = 5000;
  * hosted server takes an OAuth sign-in or an API key.
  */
 async function advertisesOAuth(endpoint: string): Promise<boolean> {
+  // Callers have checked the endpoint already; checked again here so this
+  // never asks a private host whoever calls it, and safeFetch re-checks each
+  // redirect hop.
+  if (!isSafeSubmissionUrl(endpoint)) return false;
   let origin: string;
   let path: string;
   try {
@@ -357,7 +361,7 @@ async function advertisesOAuth(endpoint: string): Promise<boolean> {
   // many servers publish only the bare one.
   for (const url of path ? [wellKnown + path, wellKnown] : [wellKnown]) {
     try {
-      const res = await fetch(url, {
+      const res = await safeFetch(url, {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(OAUTH_METADATA_TIMEOUT_MS),
       });
