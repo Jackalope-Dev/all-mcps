@@ -376,7 +376,7 @@ async function advertisesOAuth(endpoint: string): Promise<boolean> {
       const servers = meta?.authorization_servers;
       if (
         typeof meta?.resource === 'string' &&
-        new URL(meta.resource).origin === origin &&
+        sameResource(meta.resource, origin, path) &&
         Array.isArray(servers) &&
         servers.some((a) => typeof a === 'string' && a.length > 0)
       ) {
@@ -387,6 +387,20 @@ async function advertisesOAuth(endpoint: string): Promise<boolean> {
     }
   }
   return false;
+}
+
+/**
+ * The metadata must name this endpoint, not just its site. A site can publish
+ * metadata for an API beside an MCP server anyone may call: allmcps.com names
+ * its origin as the resource for two optional scopes while /api/mcp is open.
+ */
+function sameResource(resource: string, origin: string, path: string): boolean {
+  try {
+    const r = new URL(resource);
+    return r.origin === origin && r.pathname.replace(/\/+$/, '') === path;
+  } catch {
+    return false;
+  }
 }
 
 /** A handshake that asked for no token still means OAuth when the endpoint advertises it. */

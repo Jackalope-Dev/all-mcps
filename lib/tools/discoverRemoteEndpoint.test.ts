@@ -569,6 +569,25 @@ describe('checkEndpoint', () => {
     ).resolves.toEqual({ live: true, authType: 'none' });
   });
 
+  it('keeps "none" when the metadata covers the site, not the endpoint', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes('/.well-known/')
+          ? new Response(
+              JSON.stringify({
+                resource: 'https://brainscanner.dev',
+                authorization_servers: ['https://brainscanner.dev'],
+              }),
+            )
+          : new Response(handshake),
+      ),
+    );
+    await expect(
+      checkEndpoint('https://brainscanner.dev/api/mcp'),
+    ).resolves.toEqual({ live: true, authType: 'none' });
+  });
+
   it('does not follow a metadata redirect to a private host', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
