@@ -331,6 +331,69 @@ export function judgeCandidate(
   return { match, authType: null };
 }
 
+const OAUTH_METADATA_TIMEOUT_MS = 5000;
+
+/**
+ * Does the endpoint publish RFC 9728 protected-resource metadata naming an
+ * authorization server on its own origin's well-known path? Never throws.
+ *
+ * Some servers answer initialize and tools/list without a token and only ask
+ * for one when a tool is called, so the handshake alone reads as "no auth".
+ * Looptake (Jan 2027) was listed as "No auth required" that way while its
+ * hosted server takes an OAuth sign-in or an API key.
+ */
+async function advertisesOAuth(endpoint: string): Promise<boolean> {
+  let origin: string;
+  let path: string;
+  try {
+    const u = new URL(endpoint);
+    origin = u.origin;
+    path = u.pathname.replace(/\/+$/, '');
+  } catch {
+    return false;
+  }
+  const wellKnown = `${origin}/.well-known/oauth-protected-resource`;
+  // The path-suffixed form is the one RFC 9728 gives a resource with a path;
+  // many servers publish only the bare one.
+  for (const url of path ? [wellKnown + path, wellKnown] : [wellKnown]) {
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(OAUTH_METADATA_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        continue;
+      }
+      const meta = JSON.parse((await res.text()).slice(0, 20_000)) as {
+        resource?: unknown;
+        authorization_servers?: unknown;
+      };
+      const servers = meta?.authorization_servers;
+      if (
+        typeof meta?.resource === 'string' &&
+        new URL(meta.resource).origin === origin &&
+        Array.isArray(servers) &&
+        servers.some((a) => typeof a === 'string' && a.length > 0)
+      ) {
+        return true;
+      }
+    } catch {
+      // Not JSON, unreachable or out of subrequests: nothing learned.
+    }
+  }
+  return false;
+}
+
+/** A handshake that asked for no token still means OAuth when the endpoint advertises it. */
+async function withAdvertisedAuth(
+  url: string,
+  authType: DiscoveredAuth | null,
+): Promise<DiscoveredAuth | null> {
+  if (authType !== 'none') return authType;
+  return (await advertisesOAuth(url)) ? 'oauth' : 'none';
+}
+
 /**
  * Pages written for agents count as much as the HTML one: a listing submitted
  * by its `/install/agent.md` guide, and a site's `/llms.txt`.
@@ -417,7 +480,11 @@ export async function discoverRemoteEndpoint(input: {
     ) {
       continue;
     }
-    return { url: c.url, authType: verdicts[i].authType, source: c.source };
+    return {
+      url: c.url,
+      authType: await withAdvertisedAuth(c.url, verdicts[i].authType),
+      source: c.source,
+    };
   }
   return null;
 }
@@ -442,7 +509,12 @@ export async function checkEndpoint(
     try {
       const facts = await postInitialize(url);
       const { match, authType } = judgeCandidate(facts, 'stated');
-      if (match) return { live: true, authType };
+      if (match) {
+        return {
+          live: true,
+          authType: await withAdvertisedAuth(url, authType),
+        };
+      }
       if (classifyProbeResponse(facts).verdict === 'not-mcp') live = false;
     } catch (e) {
       // Unreachable this time: asked once more, then left unknown. A timeout

@@ -509,6 +509,66 @@ describe('checkEndpoint', () => {
     ).resolves.toEqual({ live: true, authType: 'none' });
   });
 
+  it('reads an open handshake as oauth when the endpoint publishes resource metadata', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === 'https://brainscanner.dev/mcp')
+        return new Response(handshake);
+      if (
+        url === 'https://brainscanner.dev/.well-known/oauth-protected-resource'
+      ) {
+        return new Response(
+          JSON.stringify({
+            resource: 'https://brainscanner.dev/mcp',
+            authorization_servers: ['https://brainscanner.dev'],
+          }),
+        );
+      }
+      return new Response('Not found', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(
+      checkEndpoint('https://brainscanner.dev/mcp'),
+    ).resolves.toEqual({ live: true, authType: 'oauth' });
+    expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual([
+      'https://brainscanner.dev/mcp',
+      'https://brainscanner.dev/.well-known/oauth-protected-resource/mcp',
+      'https://brainscanner.dev/.well-known/oauth-protected-resource',
+    ]);
+  });
+
+  it('keeps "none" when the metadata names another origin or cannot be read', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes('/.well-known/')
+          ? new Response(
+              JSON.stringify({
+                resource: 'https://acme.example/mcp',
+                authorization_servers: ['https://acme.example'],
+              }),
+            )
+          : new Response(handshake),
+      ),
+    );
+    await expect(
+      checkEndpoint('https://brainscanner.dev/mcp'),
+    ).resolves.toEqual({ live: true, authType: 'none' });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).includes('/.well-known/')) {
+          throw new Error('Too many subrequests.');
+        }
+        return new Response(handshake);
+      }),
+    );
+    await expect(
+      checkEndpoint('https://brainscanner.dev/mcp'),
+    ).resolves.toEqual({ live: true, authType: 'none' });
+  });
+
   it('reads a web page or a 404 as not live', async () => {
     vi.stubGlobal(
       'fetch',
